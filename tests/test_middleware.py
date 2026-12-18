@@ -113,10 +113,15 @@ def test_client_factory_returns_none_without_context():
 
 # --- PRD-22877 ---
 
+
 def test_access_token_header_is_accepted():
     import asyncio
 
-    from ringcentral_mcp.server import ACCESS_TOKEN_HEADER, GatewayTokenMiddleware, _gateway_token_var
+    from ringcentral_mcp.server import (
+        ACCESS_TOKEN_HEADER,
+        GatewayTokenMiddleware,
+        _gateway_token_var,
+    )
 
     seen = {}
 
@@ -128,7 +133,11 @@ def test_access_token_header_is_accepted():
     mw = GatewayTokenMiddleware(fake_app, Settings())
 
     async def run():
-        scope = {"type": "http", "path": "/mcp", "headers": [(ACCESS_TOKEN_HEADER.lower().encode(), b"t1")]}
+        scope = {
+            "type": "http",
+            "path": "/mcp",
+            "headers": [(ACCESS_TOKEN_HEADER.lower().encode(), b"t1")],
+        }
 
         async def receive():
             return {"type": "http.request", "body": b"", "more_body": False}
@@ -144,8 +153,11 @@ def test_access_token_header_is_accepted():
     # neither form -> 401 listing the access-token header too
     app, _ = _make_app()
     with TestClient(app) as client:
-        resp = client.post("/mcp", json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"},
-                           headers={"Accept": "application/json, text/event-stream"})
+        resp = client.post(
+            "/mcp",
+            json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"},
+            headers={"Accept": "application/json, text/event-stream"},
+        )
         assert resp.status_code == 401
         assert ACCESS_TOKEN_HEADER in resp.json()["required_headers"]
 

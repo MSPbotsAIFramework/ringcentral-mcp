@@ -49,8 +49,8 @@ class GatewayTokenMiddleware:
 
     Accepts either the access-token header (OAuth, optional server header) or
     the three JWT credential headers and stores them in a contextvar. Returns
-    401 if neither form is complete on /mcp requests. Credentials are never read from environment variables — see
-    SOP §3.1.
+    401 if neither form is complete on /mcp requests. Credentials are never
+    read from environment variables — see SOP §3.1.
     """
 
     def __init__(self, app: ASGIApp, settings: Settings):

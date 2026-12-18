@@ -129,13 +129,21 @@ def _call(tool, args, resp, token="tok", server=None):
     return fake, text
 
 
-_CALLS = {"records": [{"direction": "Inbound", "from": {"phoneNumber": "+1"}, "to": {}, "result": "Accepted"}]}
+_CALLS = {
+    "records": [
+        {"direction": "Inbound", "from": {"phoneNumber": "+1"}, "to": {}, "result": "Accepted"}
+    ]
+}
 
 
 def test_company_call_log_passes_phone_number_filter():
     fake, text = _call(
         "ringcentral_list_company_call_log",
-        {"date_from": "2026-12-01T00:00:00Z", "date_to": "2026-12-02T00:00:00Z", "phone_number": "+15551234567"},
+        {
+            "date_from": "2026-12-01T00:00:00Z",
+            "date_to": "2026-12-02T00:00:00Z",
+            "phone_number": "+15551234567",
+        },
         _FakeResp(body=_CALLS),
     )
     p = fake.calls[0]["params"]
@@ -167,7 +175,9 @@ def test_get_presence_returns_status():
 
 def test_expired_token_asks_to_reconnect():
     fake, text = _call(
-        "ringcentral_list_extensions", {}, _FakeResp(401, {"errorCode": "TokenExpired", "message": "Token expired"})
+        "ringcentral_list_extensions",
+        {},
+        _FakeResp(401, {"errorCode": "TokenExpired", "message": "Token expired"}),
     )
     env = json.loads(text)
     assert env["error"]["code"] == "unauthorized"
@@ -179,4 +189,6 @@ async def test_all_tools_are_read_only():
     tools = await create_mcp_server(Settings()).list_tools()
     for t in tools:
         assert t.annotations.readOnlyHint is True
-        assert not any(w in t.name for w in ("create", "update", "delete", "send", "ringout", "post"))
+        assert not any(
+            w in t.name for w in ("create", "update", "delete", "send", "ringout", "post")
+        )

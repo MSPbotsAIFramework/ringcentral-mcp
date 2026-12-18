@@ -39,11 +39,10 @@ def resolve_server(server: str | None) -> tuple[str, str]:
         or parsed.username
         or parsed.password
     ):
-        raise RingCentralError(
-            400, "X-RingCentral-Server must be an https ringcentral.com host."
-        )
+        raise RingCentralError(400, "X-RingCentral-Server must be an https ringcentral.com host.")
     media_host = "media." + host[len("platform.") :] if host.startswith("platform.") else host
     return f"https://{host}", f"https://{media_host}"
+
 
 _TIMEOUT = httpx.Timeout(connect=5.0, read=30.0, write=10.0, pool=5.0)
 _RETRYABLE_STATUS = {429, 500, 502, 503, 504}
@@ -219,8 +218,7 @@ class RingCentralClient:
                 "content_type": resp.headers.get("content-type"),
                 "content_length": len(resp.content),
                 "note": (
-                    "Binary media content — this tool returns metadata only, "
-                    "not the raw bytes."
+                    "Binary media content — this tool returns metadata only, not the raw bytes."
                 ),
             }
         if not resp.content:
