@@ -235,6 +235,9 @@ def register(mcp: FastMCP, client_factory: Callable[[], RingCentralClient | None
         view: Annotated[str | None, Field(description='"Simple" or "Detailed".')] = None,
         direction: Annotated[str | None, Field(description='"Inbound" or "Outbound".')] = None,
         type: Annotated[str | None, Field(description='Call type, e.g. "Voice", "Fax".')] = None,
+        phone_number: Annotated[
+            str | None, Field(description="Only calls from or to this phone number.")
+        ] = None,
         page: Annotated[int | None, Field(description=_PAGE_DESC)] = None,
         per_page: Annotated[int | None, Field(description=_PER_PAGE_DESC)] = None,
     ) -> str:
@@ -248,6 +251,7 @@ def register(mcp: FastMCP, client_factory: Callable[[], RingCentralClient | None
             "view": view,
             "direction": direction,
             "type": type,
+            "phoneNumber": phone_number,
             "page": page,
             "perPage": clamp_per_page(per_page),
         }
@@ -268,6 +272,9 @@ def register(mcp: FastMCP, client_factory: Callable[[], RingCentralClient | None
         date_to: Annotated[str | None, Field(description="ISO 8601 end of the date range.")] = None,
         view: Annotated[str | None, Field(description='"Simple" or "Detailed".')] = None,
         direction: Annotated[str | None, Field(description='"Inbound" or "Outbound".')] = None,
+        phone_number: Annotated[
+            str | None, Field(description="Only calls from or to this phone number.")
+        ] = None,
         page: Annotated[int | None, Field(description=_PAGE_DESC)] = None,
         per_page: Annotated[int | None, Field(description=_PER_PAGE_DESC)] = None,
     ) -> str:
@@ -280,6 +287,7 @@ def register(mcp: FastMCP, client_factory: Callable[[], RingCentralClient | None
             "dateTo": date_to,
             "view": view,
             "direction": direction,
+            "phoneNumber": phone_number,
             "page": page,
             "perPage": clamp_per_page(per_page),
         }

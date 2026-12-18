@@ -15,6 +15,10 @@ from .config import Settings
 CLIENT_ID_HEADER = "X-RingCentral-Client-Id"
 CLIENT_SECRET_HEADER = "X-RingCentral-Client-Secret"
 JWT_HEADER = "X-RingCentral-Jwt"
+# OAuth path (PRD-22877): the gateway sends the access token it obtained for
+# the connected admin, and optionally the API host (developer sandbox).
+ACCESS_TOKEN_HEADER = "X-RingCentral-Access-Token"
+SERVER_HEADER = "X-RingCentral-Server"
 
 # Per-request credential isolation via contextvars.
 # GatewayTokenMiddleware sets this before the MCP handler runs.
@@ -23,10 +27,16 @@ JWT_HEADER = "X-RingCentral-Jwt"
 _gateway_creds_var: contextvars.ContextVar[tuple[str, str, str] | None] = contextvars.ContextVar(
     "ringcentral_gateway_creds", default=None
 )
+_gateway_token_var: contextvars.ContextVar[tuple[str, str | None] | None] = contextvars.ContextVar(
+    "ringcentral_gateway_token", default=None
+)
 
 
 def get_client_from_context(settings: Settings) -> RingCentralClient | None:
     """Resolve the active RingCentralClient for the current request context."""
+    token = _gateway_token_var.get()
+    if token is not None:
+        return RingCentralClient(access_token=token[0], server=token[1])
     creds = _gateway_creds_var.get()
     if creds is None:
         return None
@@ -37,9 +47,9 @@ def get_client_from_context(settings: Settings) -> RingCentralClient | None:
 class GatewayTokenMiddleware:
     """ASGI middleware.
 
-    Reads the three required RingCentral credential headers from the request
-    and stores them in the contextvar. Returns 401 if any is missing on /mcp
-    requests. Credentials are never read from environment variables — see
+    Accepts either the access-token header (OAuth, optional server header) or
+    the three JWT credential headers and stores them in a contextvar. Returns
+    401 if neither form is complete on /mcp requests. Credentials are never read from environment variables — see
     SOP §3.1.
     """
 
@@ -58,6 +68,16 @@ class GatewayTokenMiddleware:
             return
 
         request = Request(scope)
+        access_token = request.headers.get(ACCESS_TOKEN_HEADER.lower())
+        if access_token:
+            server = request.headers.get(SERVER_HEADER.lower())
+            ctx_token = _gateway_token_var.set((access_token, server))
+            try:
+                await self.app(scope, receive, send)
+            finally:
+                _gateway_token_var.reset(ctx_token)
+            return
+
         client_id = request.headers.get(CLIENT_ID_HEADER.lower())
         client_secret = request.headers.get(CLIENT_SECRET_HEADER.lower())
         jwt = request.headers.get(JWT_HEADER.lower())
@@ -66,10 +86,16 @@ class GatewayTokenMiddleware:
                 {
                     "error": "Missing credentials",
                     "message": (
-                        f"This server requires the {CLIENT_ID_HEADER}, "
-                        f"{CLIENT_SECRET_HEADER}, and {JWT_HEADER} headers"
+                        f"This server requires the {ACCESS_TOKEN_HEADER} header, or "
+                        f"the {CLIENT_ID_HEADER}, {CLIENT_SECRET_HEADER}, and "
+                        f"{JWT_HEADER} headers"
                     ),
-                    "required_headers": [CLIENT_ID_HEADER, CLIENT_SECRET_HEADER, JWT_HEADER],
+                    "required_headers": [
+                        ACCESS_TOKEN_HEADER,
+                        CLIENT_ID_HEADER,
+                        CLIENT_SECRET_HEADER,
+                        JWT_HEADER,
+                    ],
                 },
                 status_code=401,
             )

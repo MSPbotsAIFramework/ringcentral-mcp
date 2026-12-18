@@ -1,6 +1,7 @@
 import asyncio
 import base64
 from typing import Any
+from urllib.parse import urlparse
 
 import httpx
 
@@ -10,6 +11,39 @@ BASE_URL = "https://platform.ringcentral.com"
 MEDIA_BASE_URL = "https://media.ringcentral.com"
 TOKEN_URL = f"{BASE_URL}/restapi/oauth/token"
 JWT_GRANT_TYPE = "urn:ietf:params:oauth:grant-type:jwt-bearer"
+_ALLOWED_HOST_SUFFIX = "ringcentral.com"
+RECONNECT_MESSAGE = (
+    "RingCentral connection expired or was revoked; reconnect RingCentral in MSPbots Connect."
+)
+
+
+def resolve_server(server: str | None) -> tuple[str, str]:
+    """Validate the X-RingCentral-Server value; return (api_base, media_base).
+
+    The bearer token is sent to this host, so only https ringcentral.com hosts
+    (and subdomains, e.g. the developer sandbox) are accepted (PRD-22877).
+    """
+    if not server:
+        return BASE_URL, MEDIA_BASE_URL
+    parsed = urlparse(server.strip())
+    try:
+        port = parsed.port
+    except ValueError:
+        port = -1
+    host = (parsed.hostname or "").lower()
+    ok_host = host == _ALLOWED_HOST_SUFFIX or host.endswith("." + _ALLOWED_HOST_SUFFIX)
+    if (
+        parsed.scheme != "https"
+        or not ok_host
+        or port not in (None, 443)
+        or parsed.username
+        or parsed.password
+    ):
+        raise RingCentralError(
+            400, "X-RingCentral-Server must be an https ringcentral.com host."
+        )
+    media_host = "media." + host[len("platform.") :] if host.startswith("platform.") else host
+    return f"https://{host}", f"https://{media_host}"
 
 _TIMEOUT = httpx.Timeout(connect=5.0, read=30.0, write=10.0, pool=5.0)
 _RETRYABLE_STATUS = {429, 500, 502, 503, 504}
@@ -79,10 +113,21 @@ class RingCentralClient:
     connection per request.
     """
 
-    def __init__(self, client_id: str, client_secret: str, jwt: str):
+    def __init__(
+        self,
+        client_id: str | None = None,
+        client_secret: str | None = None,
+        jwt: str | None = None,
+        *,
+        access_token: str | None = None,
+        server: str | None = None,
+    ):
         self._client_id = client_id
         self._client_secret = client_secret
         self._jwt = jwt
+        # OAuth path: the gateway supplies an already-issued access token.
+        self._access_token = access_token
+        self._server = server
 
     async def _login(self) -> str:
         basic = base64.b64encode(f"{self._client_id}:{self._client_secret}".encode()).decode()
@@ -103,12 +148,26 @@ class RingCentralClient:
         return {k: v for k, v in params.items() if v is not None}
 
     async def get(self, path: str, params: dict | None = None, media: bool = False) -> Any:
-        token = await self._login()
-        base = MEDIA_BASE_URL if media else BASE_URL
+        if self._access_token:
+            api_base, media_base = resolve_server(self._server)
+            token = self._access_token
+        else:
+            api_base, media_base = BASE_URL, MEDIA_BASE_URL
+            token = await self._login()
+        base = media_base if media else api_base
         headers = {"Authorization": f"Bearer {token}"}
-        return await self._send(
-            "GET", f"{base}{path}", headers=headers, params=self._clean_params(params), media=media
-        )
+        try:
+            return await self._send(
+                "GET",
+                f"{base}{path}",
+                headers=headers,
+                params=self._clean_params(params),
+                media=media,
+            )
+        except RingCentralError as e:
+            if self._access_token and e.status_code == 401:
+                raise RingCentralError(401, RECONNECT_MESSAGE) from e
+            raise
 
     async def _send(
         self,
