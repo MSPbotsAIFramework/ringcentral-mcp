@@ -109,3 +109,79 @@ def test_header_present_reaches_request_context(monkeypatch):
 def test_client_factory_returns_none_without_context():
     settings = Settings()
     assert get_client_from_context(settings) is None
+
+
+# --- PRD-22877 ---
+
+
+def test_access_token_header_is_accepted():
+    import asyncio
+
+    from ringcentral_mcp.server import (
+        ACCESS_TOKEN_HEADER,
+        GatewayTokenMiddleware,
+        _gateway_token_var,
+    )
+
+    seen = {}
+
+    async def fake_app(scope, receive, send):
+        seen["tok"] = _gateway_token_var.get()
+        await send({"type": "http.response.start", "status": 200, "headers": []})
+        await send({"type": "http.response.body", "body": b""})
+
+    mw = GatewayTokenMiddleware(fake_app, Settings())
+
+    async def run():
+        scope = {
+            "type": "http",
+            "path": "/mcp",
+            "headers": [(ACCESS_TOKEN_HEADER.lower().encode(), b"t1")],
+        }
+
+        async def receive():
+            return {"type": "http.request", "body": b"", "more_body": False}
+
+        async def send(m):
+            seen.setdefault("status", m.get("status"))
+
+        await mw(scope, receive, send)
+
+    asyncio.run(run())
+    assert seen["tok"] == ("t1", None) and seen["status"] == 200
+    assert _gateway_token_var.get() is None
+    # neither form -> 401 listing the access-token header too
+    app, _ = _make_app()
+    with TestClient(app) as client:
+        resp = client.post(
+            "/mcp",
+            json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"},
+            headers={"Accept": "application/json, text/event-stream"},
+        )
+        assert resp.status_code == 401
+        assert ACCESS_TOKEN_HEADER in resp.json()["required_headers"]
+
+
+def test_server_header_host_allowlist():
+    from ringcentral_mcp.api_client import RingCentralError, resolve_server
+
+    assert resolve_server(None)[0] == "https://platform.ringcentral.com"
+    assert resolve_server("https://platform.devtest.ringcentral.com") == (
+        "https://platform.devtest.ringcentral.com",
+        "https://media.devtest.ringcentral.com",
+    )
+    for bad in (
+        "http://platform.ringcentral.com",
+        "https://evil.example.com",
+        "https://ringcentral.com.evil.com",
+        "https://evilringcentral.com",
+        "https://user@platform.ringcentral.com",
+        "https://platform.ringcentral.com:8443",
+        "ftp://platform.ringcentral.com",
+    ):
+        try:
+            resolve_server(bad)
+        except RingCentralError as e:
+            assert e.status_code == 400
+        else:
+            raise AssertionError(bad)

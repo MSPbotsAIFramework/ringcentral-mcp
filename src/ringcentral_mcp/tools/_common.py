@@ -2,7 +2,8 @@ from .._json import error_envelope
 
 NO_TOKEN = error_envelope(
     "not_configured",
-    "No RingCentral credentials. Send the X-RingCentral-Client-Id, "
+    "No RingCentral credentials. Connect RingCentral in MSPbots Connect "
+    "(X-RingCentral-Access-Token), or send the X-RingCentral-Client-Id, "
     "X-RingCentral-Client-Secret, and X-RingCentral-Jwt headers.",
     False,
 )

@@ -102,15 +102,17 @@ A fresh access token is cheap to obtain and this service must stay stateless, so
 
 ## Authentication headers
 
-Every request to `/mcp` must include the following HTTP headers:
+Every request to `/mcp` must include **either** the OAuth access-token header (sent by the MSPbots gateway after the admin signs in on RingCentral's own page; takes precedence) **or** the three JWT headers:
 
 | Header | Type | Required | Default | Allowed values | Description | Example |
 |---|---|---|---|---|---|---|
-| `X-RingCentral-Client-Id` | string | Yes | None | None | Client ID of the RingCentral App (an app registered in the RingCentral developer console) | `abCdEfGhIjKlMnOpQr` |
-| `X-RingCentral-Client-Secret` | string | Yes | None | None | Client Secret of the RingCentral App | `xYz123AbC456DeF789` |
-| `X-RingCentral-Jwt` | string | Yes | None | None | JWT credential bound to a Service User (generated under Roles & Permissions in the RingCentral admin console); this service exchanges it for a short-lived access token and never stores it on disk | `eyJhbGciOiJSUzI1NiIs...`(a long JWT string) |
+| `X-RingCentral-Client-Id` | string | Yes (JWT form) | None | None | Client ID of the RingCentral App (an app registered in the RingCentral developer console) | `abCdEfGhIjKlMnOpQr` |
+| `X-RingCentral-Client-Secret` | string | Yes (JWT form) | None | None | Client Secret of the RingCentral App | `xYz123AbC456DeF789` |
+| `X-RingCentral-Access-Token` | string | Yes, unless the three JWT headers are sent | None | None | OAuth access token issued to the connected admin; used as the Bearer token, never stored or logged | `eyJhbGciOiJSUzI1NiIs...` |
+| `X-RingCentral-Server` | string | No | `https://platform.ringcentral.com` | `https` hosts of `ringcentral.com` and its subdomains only (e.g. `https://platform.devtest.ringcentral.com` for the developer sandbox) | RingCentral API host used with the access token; any other value returns `invalid_argument` and no request is made | `https://platform.devtest.ringcentral.com` |
+| `X-RingCentral-Jwt` | string | Yes (JWT form) | None | None | JWT credential bound to a Service User (generated under Roles & Permissions in the RingCentral admin console); this service exchanges it for a short-lived access token and never stores it on disk | `eyJhbGciOiJSUzI1NiIs...`(a long JWT string) |
 
-Missing any of the three headers returns `401 Unauthorized` with a `required_headers` list in the body.
+With the access-token form, a RingCentral 401 (expired or revoked connection) returns a structured `unauthorized` error asking the user to reconnect RingCentral in MSPbots Connect. Neither form complete returns `401 Unauthorized` with a `required_headers` list in the body.
 
 ## Quick Start
 
@@ -155,7 +157,7 @@ POST http://localhost:8080/mcp
 
 Connect your MCP client with:
 - Transport: `http` (Streamable HTTP)
-- Headers: `X-RingCentral-Client-Id`, `X-RingCentral-Client-Secret`, `X-RingCentral-Jwt` (all required)
+- Headers: `X-RingCentral-Access-Token` (optional `X-RingCentral-Server`), or `X-RingCentral-Client-Id`, `X-RingCentral-Client-Secret`, `X-RingCentral-Jwt`
 
 ## Available Tools (13)
 
@@ -170,8 +172,8 @@ Connect your MCP client with:
 | `ringcentral_list_queue_members` | List the members of a call queue | `queue_id`(required), `page?`, `per_page?` | `GET /restapi/v1.0/account/~/call-queues/{groupId}/members` |
 | `ringcentral_list_internal_contacts` | List the company directory (internal users) | `type?`, `site_id?`, `page?`, `per_page?` | `GET /restapi/v1.0/account/~/directory/entries` |
 | `ringcentral_list_external_contacts` | List the personal address book contacts of an extension | `extension_id?`(default `~`), `starts_with?`, `phone_number?`, `page?`, `per_page?` | `GET /restapi/v1.0/account/~/extension/{extensionId}/address-book/contact` |
-| `ringcentral_list_company_call_log` | List the company-wide call log | `date_from?`, `date_to?`, `view?`, `direction?`, `type?`, `page?`, `per_page?` | `GET /restapi/v1.0/account/~/call-log` |
-| `ringcentral_list_user_call_log` | List a single extension's call log | `extension_id?`(default `~`), `date_from?`, `date_to?`, `view?`, `direction?`, `page?`, `per_page?` | `GET /restapi/v1.0/account/~/extension/{extensionId}/call-log` |
+| `ringcentral_list_company_call_log` | List the company-wide call log | `date_from?`, `date_to?`, `view?`, `direction?`, `type?`, `phone_number?`, `page?`, `per_page?` | `GET /restapi/v1.0/account/~/call-log` |
+| `ringcentral_list_user_call_log` | List a single extension's call log | `extension_id?`(default `~`), `date_from?`, `date_to?`, `view?`, `direction?`, `phone_number?`, `page?`, `per_page?` | `GET /restapi/v1.0/account/~/extension/{extensionId}/call-log` |
 | `ringcentral_get_call_recording` | Get recording metadata (including the contentUri used for download) | `recording_id`(required, from `recording.id` in the call log) | `GET /restapi/v1.0/account/~/recording/{recordingId}` |
 | `ringcentral_download_call_recording` | Get the recording media's content-type/size (without the audio itself) | `recording_id`(required) | `GET /restapi/v1.0/account/~/recording/{recordingId}/content` |
 
@@ -211,6 +213,7 @@ curl -X POST http://localhost:8080/mcp \
 ## Known Gaps / Implementation Notes
 
 - **⚠️ Not yet tested against a live RingCentral account.** All 13 tools have been checked structurally only (MCP handshake, tools-list, schema validity, `/health`, gateway 401 credential-gating). Per the parent ClickUp task, this is currently blocked at the business/procurement level — MSPbots has never purchased a RingCentral service (no paid user seat), and a JWT credential can only be bound to a real service user account, so no test credentials are available yet.
+- The access-token path (PRD-22877) is covered by unit tests with a mocked RingCentral API only; it needs the gateway's RingCentral OAuth module and a RingCentral developer sandbox account for an end-to-end check.
 - Endpoints verified directly against RingCentral's official OpenAPI spec — not guessed.
 - `ringcentral_get_call_recording`/`ringcentral_download_call_recording`: there is no standalone "list all recordings" endpoint — recording IDs must come from a call-log entry's `recording.id` field (query call logs with `recordingType`/`withRecording` params to surface them). `ringcentral_download_call_recording` cannot return actual audio bytes (not representable as MCP tool text output) — it returns content-type/size only; use `ringcentral_get_call_recording`'s `contentUri` field for an actual download URL.
 - "Queues" have no separate `/call-queue` resource type in RingCentral's model — they're extensions with type Department/Call Queue, exposed at the dedicated `/call-queues` paths used here.
