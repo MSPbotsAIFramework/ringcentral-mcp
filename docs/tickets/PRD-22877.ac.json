@@ -1,10 +1,112 @@
 [
- {"id":"TC-RC-001","ac":"AC1","dw":"DW1","type":"manual","text":"Given RingCentral is added in MSPbots Connect, When an admin clicks Connect and signs in on the RingCentral page, Then the connection shows as authorized and the admin typed no key, secret or JWT","precond":"as an admin of an INT Connect tenant; RingCentral sandbox admin account; gateway OAuth module deployed (needs a real vendor account)","steps":["Open MSPbots Connect on INT","Add RingCentral","Sign in on the RingCentral window and allow"],"expect":"Status authorized; no input field was shown","result":"untested"},
- {"id":"TC-RC-002","ac":"AC2","dw":"DW2","type":"auto","text":"Given a mocked call log with three calls, When ringcentral_list_company_call_log is called with date_from, date_to and phone_number, Then the request carries dateFrom, dateTo and phoneNumber and the returned calls expose direction, from, to, extension, startTime, duration and result","tests":["tests/test_tools.py::test_company_call_log_passes_phone_number_filter"]},
- {"id":"TC-RC-003","ac":"AC2","dw":"DW2","type":"auto","text":"Given a mocked extension call log, When ringcentral_list_user_call_log is called with phone_number, Then the request carries phoneNumber","tests":["tests/test_tools.py::test_user_call_log_passes_phone_number_filter"]},
- {"id":"TC-RC-004","ac":"AC3","dw":"DW3","type":"auto","text":"Given a mocked extension list, When ringcentral_list_extensions is called, Then each user has name, extensionNumber and email","tests":["tests/test_tools.py::test_list_extensions_returns_name_number_email"]},
- {"id":"TC-RC-005","ac":"AC4","dw":"DW4","type":"auto","text":"Given a mocked presence response, When ringcentral_get_presence is called for an extension, Then the status fields are returned","tests":["tests/test_tools.py::test_get_presence_returns_status"]},
- {"id":"TC-RC-006","ac":"AC5","dw":"DW5","type":"auto","text":"Given RingCentral answers 401 TokenExpired, When any tool is called, Then the result is a structured unauthorized error whose message asks to reconnect RingCentral","tests":["tests/test_tools.py::test_expired_token_asks_to_reconnect"]},
- {"id":"TC-RC-007","ac":"AC5","dw":"DW5","type":"auto","text":"Given a request with neither the access-token header nor the JWT triple, When /mcp is called, Then 401 with required_headers is returned; and with only X-RingCentral-Access-Token the request is accepted","tests":["tests/test_middleware.py::test_access_token_header_is_accepted"]},
- {"id":"TC-RC-008","ac":"AC5","dw":"DW5","type":"auto","text":"Given the registered tool list, When tools/list is called, Then every tool is annotated read-only and no tool name suggests writing, calling or messaging","tests":["tests/test_tools.py::test_all_tools_are_read_only"]}
+ {
+  "id": "TC-RC-001",
+  "ac": "AC1",
+  "dw": "DW1",
+  "type": "manual",
+  "text": "Given RingCentral is added in MSPbots Connect, When an admin clicks Connect and signs in on the RingCentral page, Then the connection shows as authorized and the admin typed no key, secret or JWT",
+  "precond": "as an admin of an INT Connect tenant; RingCentral sandbox admin account; gateway OAuth module deployed (needs a real vendor account)",
+  "steps": [
+   "Open MSPbots Connect on INT",
+   "Add RingCentral",
+   "Sign in on the RingCentral window and allow"
+  ],
+  "expect": "Status authorized; no input field was shown",
+  "result": "untested"
+ },
+ {
+  "id": "TC-RC-002",
+  "ac": "AC2",
+  "dw": "DW2",
+  "type": "auto",
+  "text": "Given a mocked call log with three calls, When ringcentral_list_company_call_log is called with date_from, date_to and phone_number, Then the request carries dateFrom, dateTo and phoneNumber and the returned calls expose direction, from, to, extension, startTime, duration and result",
+  "tests": [
+   "tests/test_tools.py::test_company_call_log_passes_phone_number_filter"
+  ]
+ },
+ {
+  "id": "TC-RC-003",
+  "ac": "AC2",
+  "dw": "DW2",
+  "type": "auto",
+  "text": "Given a mocked extension call log, When ringcentral_list_user_call_log is called with phone_number, Then the request carries phoneNumber",
+  "tests": [
+   "tests/test_tools.py::test_user_call_log_passes_phone_number_filter"
+  ]
+ },
+ {
+  "id": "TC-RC-004",
+  "ac": "AC3",
+  "dw": "DW3",
+  "type": "auto",
+  "text": "Given a mocked extension list, When ringcentral_list_extensions is called, Then each user has name, extensionNumber and email",
+  "tests": [
+   "tests/test_tools.py::test_list_extensions_returns_name_number_email"
+  ]
+ },
+ {
+  "id": "TC-RC-005",
+  "ac": "AC4",
+  "dw": "DW4",
+  "type": "auto",
+  "text": "Given a mocked presence response, When ringcentral_get_presence is called for an extension, Then the status fields are returned",
+  "tests": [
+   "tests/test_tools.py::test_get_presence_returns_status"
+  ]
+ },
+ {
+  "id": "TC-RC-006",
+  "ac": "AC5",
+  "dw": "DW5",
+  "type": "auto",
+  "text": "Given RingCentral answers 401 TokenExpired, When any tool is called, Then the result is a structured unauthorized error whose message asks to reconnect RingCentral",
+  "tests": [
+   "tests/test_tools.py::test_expired_token_asks_to_reconnect"
+  ]
+ },
+ {
+  "id": "TC-RC-007",
+  "ac": "AC5",
+  "dw": "DW5",
+  "type": "auto",
+  "text": "Given a request with neither the access-token header nor the JWT triple, When /mcp is called, Then 401 with required_headers is returned; and with only X-RingCentral-Access-Token the request is accepted",
+  "tests": [
+   "tests/test_middleware.py::test_access_token_header_is_accepted"
+  ]
+ },
+ {
+  "id": "TC-RC-008",
+  "ac": "AC5",
+  "dw": "DW5",
+  "type": "auto",
+  "text": "Given the registered tool list, When tools/list is called, Then every tool is annotated read-only and no tool name suggests writing, calling or messaging",
+  "tests": [
+   "tests/test_tools.py::test_all_tools_are_read_only"
+  ]
+ },
+ {
+  "id": "TC-RC-009",
+  "ac": "AC1",
+  "dw": "DW1",
+  "type": "manual",
+  "text": "Given RingCentral is connected through Connect, When an agent calls ringcentral_list_extensions and ringcentral_get_presence through the MSPbots Connect MCP on INT, Then users with name, extension number and email and a current presence status are returned",
+  "precond": "needs a real vendor account (RingCentral developer sandbox) and the gateway module on INT",
+  "steps": [
+   "Connect RingCentral",
+   "Call ringcentral_list_extensions",
+   "Call ringcentral_get_presence with an extension id"
+  ],
+  "expect": "Extensions and presence returned",
+  "result": "untested"
+ },
+ {
+  "id": "TC-RC-010",
+  "ac": "AC5",
+  "dw": "DW5",
+  "type": "auto",
+  "text": "Given a request whose X-RingCentral-Server is not an https ringcentral.com host, When any tool is called, Then an invalid_argument error is returned and no call is made to that host; and a sandbox host platform.devtest.ringcentral.com is accepted",
+  "tests": [
+   "tests/test_middleware.py::test_server_header_host_allowlist"
+  ]
+ }
 ]
