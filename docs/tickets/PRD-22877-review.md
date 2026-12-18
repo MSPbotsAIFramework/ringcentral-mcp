@@ -1,6 +1,6 @@
 # PRD-22877 · Code review
 
-Status: frozen @ PENDING
+Status: frozen @ 156cfd1
 
 ## Round 1 · 2026-12-18 · reviewed dev/PRD-22877 @ 7a91563 (base 9e27067)
 
