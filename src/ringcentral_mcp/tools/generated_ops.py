@@ -69,17 +69,17 @@ EFFECTS = {'ringcentral_rcw_n11s_create_subscription': 'Creates or renews an eve
                                              'through this API.',
  'ringcentral_rcw_n11s_renew_subscription': 'Creates or renews an event subscription; it can be cancelled with the matching delete tool.',
  'ringcentral_rcw_reg_update_session': 'Changes the fields sent; their previous values are not kept.',
- 'ringcentral_rcw_reg_create_registrant': 'Creates a record or starts an action in RingCentral. A created record can be removed with the '
-                                          'matching delete tool.',
+ 'ringcentral_rcw_reg_create_registrant': 'Creates a record or starts an action in RingCentral. It can be removed with '
+                                          'ringcentral_rcw_reg_delete_registrant.',
  'ringcentral_rcw_reg_delete_registrant': 'Deletes data in RingCentral. This API has no call to restore it, so it is not undoable through '
                                           'this API.',
- 'ringcentral_rcw_config_create_webinar': 'Creates a record or starts an action in RingCentral. A created record can be removed with the '
-                                          'matching delete tool.',
+ 'ringcentral_rcw_config_create_webinar': 'Creates a record or starts an action in RingCentral. It can be removed with '
+                                          'ringcentral_rcw_config_delete_webinar.',
  'ringcentral_rcw_config_update_webinar': 'Changes the fields sent; their previous values are not kept.',
  'ringcentral_rcw_config_delete_webinar': 'Deletes data in RingCentral. This API has no call to restore it, so it is not undoable through '
                                           'this API.',
- 'ringcentral_rcw_config_create_session': 'Creates a record or starts an action in RingCentral. A created record can be removed with the '
-                                          'matching delete tool.',
+ 'ringcentral_rcw_config_create_session': 'Creates a record or starts an action in RingCentral. It can be removed with '
+                                          'ringcentral_delete_call_session, ringcentral_rcw_config_delete_session.',
  'ringcentral_rcw_config_update_session': 'Changes the fields sent; their previous values are not kept.',
  'ringcentral_rcw_config_delete_session': 'Deletes data in RingCentral. This API has no call to restore it, so it is not undoable through '
                                           'this API.',
@@ -87,14 +87,14 @@ EFFECTS = {'ringcentral_rcw_n11s_create_subscription': 'Creates or renews an eve
  'ringcentral_rcw_config_update_invitee': 'Replaces the stored settings or record with what is sent; the previous values are not kept.',
  'ringcentral_rcw_config_delete_invitee': 'Deletes data in RingCentral. This API has no call to restore it, so it is not undoable through '
                                           'this API.',
- 'ringcentral_create_bridge': 'Creates a meeting bridge (its answer carries the meeting password); it can be removed with the delete '
-                              'bridge tool.',
+ 'ringcentral_create_bridge': 'Creates a meeting bridge (its answer carries the meeting password); it can be removed with '
+                              'ringcentral_delete_bridge.',
  'ringcentral_update_bridge': 'Changes the fields sent; their previous values are not kept.',
  'ringcentral_delete_bridge': 'Deletes data in RingCentral. This API has no call to restore it, so it is not undoable through this API.',
  'ringcentral_get_token': 'Issues or revokes OAuth tokens; a revoked token stops working at once.',
  'ringcentral_revoke_token': 'Issues or revokes OAuth tokens; a revoked token stops working at once.',
- 'ringcentral_add_device_to_inventory': 'Creates a record or starts an action in RingCentral. This API has no matching delete call, so it '
-                                        'is not undoable through this API.',
+ 'ringcentral_add_device_to_inventory': 'Creates a record or starts an action in RingCentral. It can be removed with '
+                                        'ringcentral_delete_device_from_inventory.',
  'ringcentral_delete_device_from_inventory': 'Deletes data in RingCentral. This API has no call to restore it, so it is not undoable '
                                              'through this API.',
  'ringcentral_send_welcome_email_v2': 'Sends an email to the user; the email cannot be recalled.',
@@ -102,7 +102,7 @@ EFFECTS = {'ringcentral_rcw_n11s_create_subscription': 'Creates or renews an eve
                                                  'through this API.',
  'ringcentral_assign_phone_number_v2': 'Changes the fields sent; their previous values are not kept.',
  'ringcentral_replace_phone_number_v2': 'Swaps the phone number of a line for another number; the old number is no longer assigned to it '
-                                        'and this changes how callers reach the user. Swap back with another replace call.',
+                                        'and this changes how callers reach the user. Reversing it is not guaranteed.',
  'ringcentral_add_numbers_to_inventory_v2': 'Changes several records at once in RingCentral; the previous values are not kept and there is '
                                             'no single call that undoes the batch.',
  'ringcentral_remove_line_jwspublic': 'Deletes data in RingCentral. This API has no call to restore it, so it is not undoable through this '
@@ -119,8 +119,8 @@ EFFECTS = {'ringcentral_rcw_n11s_create_subscription': 'Creates or renews an eve
  'ringcentral_update_device': 'Replaces the stored settings or record with what is sent; the previous values are not kept.',
  'ringcentral_update_device_emergency': 'Changes emergency (E911) settings; wrong values can send emergency services to the wrong place. '
                                         'The previous values are not kept.',
- 'ringcentral_create_custom_field': 'Creates a record or starts an action in RingCentral. A created record can be removed with the '
-                                    'matching delete tool.',
+ 'ringcentral_create_custom_field': 'Creates a record or starts an action in RingCentral. It can be removed with '
+                                    'ringcentral_delete_custom_field.',
  'ringcentral_update_custom_field': 'Replaces the stored settings or record with what is sent; the previous values are not kept.',
  'ringcentral_delete_custom_field': 'Deletes data in RingCentral. This API has no call to restore it, so it is not undoable through this '
                                     'API.',
@@ -153,8 +153,8 @@ EFFECTS = {'ringcentral_rcw_n11s_create_subscription': 'Creates or renews an eve
                                      'not undoable through this API.',
  'ringcentral_reject_party': 'Creates a record or starts an action in RingCentral. This API has no matching delete call, so it is not '
                              'undoable through this API.',
- 'ringcentral_start_call_recording': 'Creates a record or starts an action in RingCentral. This API has no matching delete call, so it is '
-                                     'not undoable through this API.',
+ 'ringcentral_start_call_recording': 'Creates a record or starts an action in RingCentral. It can be removed with '
+                                     'ringcentral_delete_company_call_recordings.',
  'ringcentral_pause_resume_call_recording': 'Pauses or resumes the recording of a live call; send the opposite value to switch it back. '
                                             'Audio already recorded is kept.',
  'ringcentral_answer_call_party': 'Answers the ringing call on this party; an answered call cannot be unanswered.',
@@ -166,8 +166,8 @@ EFFECTS = {'ringcentral_rcw_n11s_create_subscription': 'Creates or renews an eve
                                    'not undoable through this API.',
  'ringcentral_supervise_call_session': 'Creates a record or starts an action in RingCentral. This API has no matching delete call, so it '
                                        'is not undoable through this API.',
- 'ringcentral_create_company_message_template': 'Creates a record or starts an action in RingCentral. A created record can be removed with '
-                                                'the matching delete tool.',
+ 'ringcentral_create_company_message_template': 'Creates a record or starts an action in RingCentral. It can be removed with '
+                                                'ringcentral_delete_company_message_template, ringcentral_delete_user_message_template.',
  'ringcentral_update_company_message_template': 'Replaces the stored settings or record with what is sent; the previous values are not '
                                                 'kept.',
  'ringcentral_delete_company_message_template': 'Deletes data in RingCentral. This API has no call to restore it, so it is not undoable '
@@ -178,13 +178,13 @@ EFFECTS = {'ringcentral_rcw_n11s_create_subscription': 'Creates or renews an eve
                                     'messages. Reverse it with the opposite opt-in/opt-out entry.',
  'ringcentral_create_a2_psms': 'Starts a real call or sends a real message (cost, visible to the recipient); it cannot be recalled or '
                                'undone.',
- 'ringcentral_create_company_answering_rule': 'Creates a record or starts an action in RingCentral. A created record can be removed with '
-                                              'the matching delete tool.',
+ 'ringcentral_create_company_answering_rule': 'Creates a record or starts an action in RingCentral. It can be removed with '
+                                              'ringcentral_delete_answering_rule, ringcentral_delete_company_answering_rule.',
  'ringcentral_update_company_answering_rule': 'Replaces the stored settings or record with what is sent; the previous values are not kept.',
  'ringcentral_delete_company_answering_rule': 'Deletes data in RingCentral. This API has no call to restore it, so it is not undoable '
                                               'through this API.',
- 'ringcentral_create_ivrprompt': 'Creates a record or starts an action in RingCentral. A created record can be removed with the matching '
-                                 'delete tool.',
+ 'ringcentral_create_ivrprompt': 'Creates a record or starts an action in RingCentral. It can be removed with '
+                                 'ringcentral_delete_ivrprompt.',
  'ringcentral_update_ivrprompt': 'Replaces the stored settings or record with what is sent; the previous values are not kept.',
  'ringcentral_delete_ivrprompt': 'Deletes data in RingCentral. This API has no call to restore it, so it is not undoable through this API.',
  'ringcentral_address_book_bulk_upload': 'Changes several records at once in RingCentral; the previous values are not kept and there is no '
@@ -202,8 +202,8 @@ EFFECTS = {'ringcentral_rcw_n11s_create_subscription': 'Creates or renews an eve
  'ringcentral_delete_company_call_recordings': 'Deletes data in RingCentral. This API has no call to restore it, so it is not undoable '
                                                'through this API.',
  'ringcentral_update_forward_all_company_calls': 'Changes the fields sent; their previous values are not kept.',
- 'ringcentral_create_call_monitoring_group': 'Creates a record or starts an action in RingCentral. A created record can be removed with '
-                                             'the matching delete tool.',
+ 'ringcentral_create_call_monitoring_group': 'Creates a record or starts an action in RingCentral. It can be removed with '
+                                             'ringcentral_delete_call_monitoring_group.',
  'ringcentral_update_call_monitoring_group': 'Replaces the stored settings or record with what is sent; the previous values are not kept.',
  'ringcentral_delete_call_monitoring_group': 'Deletes data in RingCentral. This API has no call to restore it, so it is not undoable '
                                              'through this API.',
@@ -218,8 +218,7 @@ EFFECTS = {'ringcentral_rcw_n11s_create_subscription': 'Creates or renews an eve
                                             'has no cancel or delete call in this API; read it with the report task tools.',
  'ringcentral_assign_multiple_paging_group_users_devices': 'Changes several records at once in RingCentral; the previous values are not '
                                                            'kept and there is no single call that undoes the batch.',
- 'ringcentral_create_site': 'Creates a record or starts an action in RingCentral. A created record can be removed with the matching delete '
-                            'tool.',
+ 'ringcentral_create_site': 'Creates a record or starts an action in RingCentral. It can be removed with ringcentral_delete_site.',
  'ringcentral_update_site': 'Replaces the stored settings or record with what is sent; the previous values are not kept.',
  'ringcentral_delete_site': 'Deletes data in RingCentral. This API has no call to restore it, so it is not undoable through this API.',
  'ringcentral_assign_multiple_sites': 'Changes several records at once in RingCentral; the previous values are not kept and there is no '
@@ -227,18 +226,19 @@ EFFECTS = {'ringcentral_rcw_n11s_create_subscription': 'Creates or renews an eve
  'ringcentral_update_site_ivr_settings': 'Replaces the stored settings or record with what is sent; the previous values are not kept.',
  'ringcentral_update_message_store_configuration': 'Replaces the stored settings or record with what is sent; the previous values are not '
                                                    'kept.',
- 'ringcentral_create_company_greeting': 'Creates a record or starts an action in RingCentral. This API has no matching delete call, so it '
-                                        'is not undoable through this API.',
- 'ringcentral_create_custom_role': 'Creates a record or starts an action in RingCentral. A created record can be removed with the matching '
-                                   'delete tool.',
+ 'ringcentral_create_company_greeting': 'Creates a record or starts an action in RingCentral. It can be removed with '
+                                        'ringcentral_delete_call_recording_custom_greeting, '
+                                        'ringcentral_delete_call_recording_custom_greeting_list.',
+ 'ringcentral_create_custom_role': 'Creates a record or starts an action in RingCentral. It can be removed with '
+                                   'ringcentral_delete_custom_role.',
  'ringcentral_update_default_user_role': 'Replaces the stored settings or record with what is sent; the previous values are not kept.',
  'ringcentral_update_user_role': 'Replaces the stored settings or record with what is sent; the previous values are not kept.',
  'ringcentral_delete_custom_role': 'Deletes data in RingCentral. This API has no call to restore it, so it is not undoable through this '
                                    'API.',
  'ringcentral_assign_multiple_user_roles': 'Changes several records at once in RingCentral; the previous values are not kept and there is '
                                            'no single call that undoes the batch.',
- 'ringcentral_create_extension': 'Creates a record or starts an action in RingCentral. This API has no matching delete call, so it is not '
-                                 'undoable through this API.',
+ 'ringcentral_create_extension': 'Creates a record or starts an action in RingCentral. It can be removed with '
+                                 'ringcentral_bulk_delete_users_v2.',
  'ringcentral_update_extension': 'Replaces the stored settings or record with what is sent; the previous values are not kept.',
  'ringcentral_update_user_business_hours': 'Replaces the stored settings or record with what is sent; the previous values are not kept.',
  'ringcentral_update_favorite_contact_list': 'Replaces the whole favorites list with the one sent; contacts left out are removed from the '
@@ -246,21 +246,21 @@ EFFECTS = {'ringcentral_rcw_n11s_create_subscription': 'Creates or renews an eve
  'ringcentral_update_conferencing_settings': 'Replaces the stored settings or record with what is sent; the previous values are not kept.',
  'ringcentral_update_extension_call_queue_presence': 'Replaces the stored settings or record with what is sent; the previous values are '
                                                      'not kept.',
- 'ringcentral_create_user_message_template': 'Creates a record or starts an action in RingCentral. A created record can be removed with '
-                                             'the matching delete tool.',
+ 'ringcentral_create_user_message_template': 'Creates a record or starts an action in RingCentral. It can be removed with '
+                                             'ringcentral_delete_company_message_template, ringcentral_delete_user_message_template.',
  'ringcentral_update_user_message_template': 'Replaces the stored settings or record with what is sent; the previous values are not kept.',
  'ringcentral_delete_user_message_template': 'Deletes data in RingCentral. This API has no call to restore it, so it is not undoable '
                                              'through this API.',
  'ringcentral_update_user_profile_image': 'Replaces the stored settings or record with what is sent; the previous values are not kept.',
- 'ringcentral_create_user_profile_image': 'Creates a record or starts an action in RingCentral. This API has no matching delete call, so '
-                                          'it is not undoable through this API.',
+ 'ringcentral_create_user_profile_image': 'Creates a record or starts an action in RingCentral. It can be removed with '
+                                          'ringcentral_delete_user_profile_image.',
  'ringcentral_delete_user_profile_image': 'Deletes data in RingCentral. This API has no call to restore it, so it is not undoable through '
                                           'this API.',
  'ringcentral_delete_user_call_log': 'Deletes data in RingCentral. This API has no call to restore it, so it is not undoable through this '
                                      'API.',
  'ringcentral_update_extension_caller_id': 'Replaces the stored settings or record with what is sent; the previous values are not kept.',
- 'ringcentral_create_answering_rule': 'Creates a record or starts an action in RingCentral. A created record can be removed with the '
-                                      'matching delete tool.',
+ 'ringcentral_create_answering_rule': 'Creates a record or starts an action in RingCentral. It can be removed with '
+                                      'ringcentral_delete_answering_rule, ringcentral_delete_company_answering_rule.',
  'ringcentral_update_answering_rule': 'Replaces the stored settings or record with what is sent; the previous values are not kept.',
  'ringcentral_delete_answering_rule': 'Deletes data in RingCentral. This API has no call to restore it, so it is not undoable through this '
                                       'API.',
@@ -273,8 +273,8 @@ EFFECTS = {'ringcentral_rcw_n11s_create_subscription': 'Creates or renews an eve
                                                     'wrong place. The previous values are not kept.',
  'ringcentral_delete_extension_emergency_location': 'Deletes data in RingCentral. This API has no call to restore it, so it is not '
                                                     'undoable through this API.',
- 'ringcentral_create_forwarding_number': 'Creates a record or starts an action in RingCentral. A created record can be removed with the '
-                                         'matching delete tool.',
+ 'ringcentral_create_forwarding_number': 'Creates a record or starts an action in RingCentral. It can be removed with '
+                                         'ringcentral_delete_forwarding_number, ringcentral_delete_forwarding_numbers.',
  'ringcentral_delete_forwarding_numbers': 'Deletes data in RingCentral. This API has no call to restore it, so it is not undoable through '
                                           'this API.',
  'ringcentral_update_forwarding_number': 'Replaces the stored settings or record with what is sent; the previous values are not kept.',
@@ -288,8 +288,7 @@ EFFECTS = {'ringcentral_rcw_n11s_create_subscription': 'Creates or renews an eve
  'ringcentral_delete_ring_out_call': 'Cancels or ends the RingOut call that is in progress. No stored data is deleted.',
  'ringcentral_update_user_administered_sites': 'Replaces the stored settings or record with what is sent; the previous values are not '
                                                'kept.',
- 'ringcentral_create_contact': 'Creates a record or starts an action in RingCentral. A created record can be removed with the matching '
-                               'delete tool.',
+ 'ringcentral_create_contact': 'Creates a record or starts an action in RingCentral. It can be removed with ringcentral_delete_contact.',
  'ringcentral_update_contact': 'Replaces the stored settings or record with what is sent; the previous values are not kept.',
  'ringcentral_patch_contact': 'Changes the fields sent; their previous values are not kept.',
  'ringcentral_delete_contact': 'Deletes data in RingCentral. This API has no call to restore it, so it is not undoable through this API.',
@@ -305,13 +304,14 @@ EFFECTS = {'ringcentral_rcw_n11s_create_subscription': 'Creates or renews an eve
  'ringcentral_patch_message': 'Changes the fields sent; their previous values are not kept.',
  'ringcentral_delete_message': 'Moves the message to the Deleted state; a second call (or purge=true at once) purges it permanently with '
                                'its attachments, and a purged message cannot be restored.',
- 'ringcentral_create_custom_user_greeting': 'Creates a record or starts an action in RingCentral. This API has no matching delete call, so '
-                                            'it is not undoable through this API.',
+ 'ringcentral_create_custom_user_greeting': 'Creates a record or starts an action in RingCentral. It can be removed with '
+                                            'ringcentral_delete_call_recording_custom_greeting, '
+                                            'ringcentral_delete_call_recording_custom_greeting_list.',
  'ringcentral_update_unified_presence': 'Changes the fields sent; their previous values are not kept.',
  'ringcentral_update_caller_blocking_settings': 'Replaces the stored settings or record with what is sent; the previous values are not '
                                                 'kept.',
- 'ringcentral_create_blocked_allowed_number': 'Creates a record or starts an action in RingCentral. A created record can be removed with '
-                                              'the matching delete tool.',
+ 'ringcentral_create_blocked_allowed_number': 'Creates a record or starts an action in RingCentral. It can be removed with '
+                                              'ringcentral_delete_blocked_allowed_number, ringcentral_delete_numbers_from_inventory_v2.',
  'ringcentral_update_blocked_allowed_number': 'Replaces the stored settings or record with what is sent; the previous values are not kept.',
  'ringcentral_delete_blocked_allowed_number': 'Deletes data in RingCentral. This API has no call to restore it, so it is not undoable '
                                               'through this API.',
@@ -356,8 +356,8 @@ EFFECTS = {'ringcentral_rcw_n11s_create_subscription': 'Creates or renews an eve
                               'tool. There is no call to cancel or delete the job.',
  'ringcentral_cai_punctuate': 'Starts an asynchronous AI job on the data sent (it may be billed); read the result with the job status '
                               'tool. There is no call to cancel or delete the job.',
- 'ringcentral_cai_enrollments_create': 'Creates a record or starts an action in RingCentral. A created record can be removed with the '
-                                       'matching delete tool.',
+ 'ringcentral_cai_enrollments_create': 'Creates a record or starts an action in RingCentral. It can be removed with '
+                                       'ringcentral_cai_enrollments_delete.',
  'ringcentral_cai_enrollments_delete': 'Deletes data in RingCentral. This API has no call to restore it, so it is not undoable through '
                                        'this API.',
  'ringcentral_cai_enrollments_update': 'Changes the fields sent; their previous values are not kept.',
@@ -371,8 +371,8 @@ EFFECTS = {'ringcentral_rcw_n11s_create_subscription': 'Creates or renews an eve
                                         'status tool. There is no call to cancel or delete the job.',
  'ringcentral_soc_msg_create_content': 'Starts a real call or sends a real message (cost, visible to the recipient); it cannot be recalled '
                                        'or undone.',
- 'ringcentral_scim_create_user2': 'Creates a record or starts an action in RingCentral. A created record can be removed with the matching '
-                                  'delete tool.',
+ 'ringcentral_scim_create_user2': 'Creates a record or starts an action in RingCentral. It can be removed with '
+                                  'ringcentral_scim_delete_user2.',
  'ringcentral_scim_update_user2': 'Replaces the stored settings or record with what is sent; the previous values are not kept.',
  'ringcentral_scim_delete_user2': 'Deletes data in RingCentral. This API has no call to restore it, so it is not undoable through this '
                                   'API.',
@@ -411,13 +411,13 @@ EFFECTS = {'ringcentral_rcw_n11s_create_subscription': 'Creates or renews an eve
                                              'deleted or edited afterwards, but the notification cannot be recalled.',
  'ringcentral_create_event_by_group_id_new': 'Posts or creates content that chat members see and are notified about at once. It can be '
                                              'deleted or edited afterwards, but the notification cannot be recalled.',
- 'ringcentral_create_glip_group_webhook_new': 'Creates a record or starts an action in RingCentral. This API has no matching delete call, '
-                                              'so it is not undoable through this API.',
+ 'ringcentral_create_glip_group_webhook_new': 'Creates a record or starts an action in RingCentral. It can be removed with '
+                                              'ringcentral_delete_glip_webhook_new.',
  'ringcentral_create_data_export_task_new': 'Creates a record or starts an action in RingCentral. This API has no matching delete call, so '
                                             'it is not undoable through this API.',
  'ringcentral_patch_glip_everyone_new': 'Changes the fields sent; their previous values are not kept.',
- 'ringcentral_create_glip_team_new': 'Creates a record or starts an action in RingCentral. A created record can be removed with the '
-                                     'matching delete tool.',
+ 'ringcentral_create_glip_team_new': 'Creates a record or starts an action in RingCentral. It can be removed with '
+                                     'ringcentral_delete_glip_team_new.',
  'ringcentral_delete_glip_team_new': 'Deletes data in RingCentral. This API has no call to restore it, so it is not undoable through this '
                                      'API.',
  'ringcentral_patch_glip_team_new': 'Changes the fields sent; their previous values are not kept.',

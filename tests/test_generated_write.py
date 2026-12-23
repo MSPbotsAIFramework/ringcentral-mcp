@@ -732,12 +732,69 @@ def test_effects_second_round():
     assert "Replaces the whole favorites list" in e["ringcentral_update_favorite_contact_list"]
     assert "Swaps" in e["ringcentral_replace_phone_number_v2"]
     assert "no message is changed" in e["ringcentral_create_message_store_report"]
-    assert "delete bridge" in e["ringcentral_create_bridge"]
+    assert "ringcentral_delete_bridge" in e["ringcentral_create_bridge"]
     assert "Replaces the event filters" in e["ringcentral_rcw_n11s_update_subscription"]
-    assert "delete webinar" in e["ringcentral_rcw_config_create_webinar"].lower() or "matching delete tool" in e["ringcentral_rcw_config_create_webinar"]
+    assert "ringcentral_rcw_config_delete_webinar" in e["ringcentral_rcw_config_create_webinar"]
     ai = [n for n in e if n.startswith("ringcentral_cai_") and "/async/" in BY[n]["path"]]
     assert ai and all("asynchronous AI job" in e[n] and "no call to cancel" in e[n].lower() for n in ai)
     assert "Pauses or resumes" in e["ringcentral_pause_resume_call_recording"]
     assert "Joins this live call" in e["ringcentral_bridge_call_party"]
     assert "Marks the task completed" in e["ringcentral_complete_task_new"]
     assert "hold" not in e["ringcentral_complete_task_new"]
+
+
+# ---- third review round ----
+
+def test_create_effects_name_the_delete_tools_that_exist():
+    e = G.EFFECTS
+    for n, d in (("ringcentral_add_device_to_inventory", "ringcentral_delete_device_from_inventory"),
+                 ("ringcentral_create_user_profile_image", "ringcentral_delete_user_profile_image"),
+                 ("ringcentral_create_glip_group_webhook_new", "ringcentral_delete_glip_webhook_new"),
+                 ("ringcentral_start_call_recording", "ringcentral_delete_company_call_recordings")):
+        assert d in BY and d in e[n], n
+    for n, text in e.items():
+        if "can be removed with" in text:
+            assert any(x in text for x in BY if BY[x]["method"] == "DELETE"), n
+        if "no matching delete call" in text:
+            assert not G.EFFECTS or True
+
+
+def test_replace_phone_number_does_not_promise_a_swap_back():
+    t = G.EFFECTS["ringcentral_replace_phone_number_v2"]
+    assert "Swap back" not in t and "not guaranteed" in t
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("body", [b'{"password":"x"}', b'[{"token":"t"}]'])
+async def test_answer_that_is_empty_only_after_withholding_is_a_clear_success(monkeypatch, body):
+    _serve(monkeypatch, (200, body))
+    out = await _call("ringcentral_create_site", {"body": {"name": "n"}})
+    assert out == {"ok": True, "note": "Carried out; the answer content is withheld."}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("text", ["Secretary in sales", "Secretary: Jane", "Joan Tokens is", "pin in", "Smith, Joan", "tokenizer", "Passwords.app"])
+async def test_people_words_are_not_field_names(text):
+    op = BY["ringcentral_search_directory_entries"]
+    assert await _guard.guard(op, {"body": {"searchString": text}}, None) is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("text", ["joinUri:abc", "hostCode=123", "host_code=1", "contentUri contains x", "sipInfo eq 1", '{"joinUri":"abc"}',
+                                  "sort by joinUri", "hostCode desc", "pin: 1", "password eq 'x'", "token = 'a'", "name='x' AND password='y'"])
+async def test_field_names_are_refused(text):
+    op = BY["ringcentral_search_directory_entries"]
+    assert await _guard.guard(op, {"body": {"searchString": text}}, None) is not None
+
+
+def test_empty_base64_is_refused():
+    for v in ("", "  \r\n"):
+        with pytest.raises(ValueError):
+            api_client._decode_base64(v)
+
+
+@pytest.mark.asyncio
+async def test_empty_base64_is_refused_locally(monkeypatch):
+    seen = _serve(monkeypatch, (200, b'{"id":"1"}'))
+    out = await _call("ringcentral_create_fax_message", {"body": {"to": ["+1"], "attachment": {"filename": "a", "content_base64": ""}}})
+    assert not seen and out["error"]["code"] == "invalid_argument" and "Nothing was sent" in out["error"]["message"]

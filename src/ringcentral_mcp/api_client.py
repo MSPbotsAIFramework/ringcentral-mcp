@@ -746,6 +746,8 @@ def _decode_base64(value: Any) -> bytes:
     if not isinstance(value, str):
         raise ValueError("content_base64 must be a string")
     text = re.sub(r"\s+", "", value).replace("-", "+").replace("_", "/")
+    if not text:
+        raise ValueError("content_base64 is empty")
     return base64.b64decode(text + "=" * (-len(text) % 4), validate=True)
 
 

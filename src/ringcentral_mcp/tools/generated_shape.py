@@ -91,7 +91,20 @@ def _plan(op: dict, kw: dict, data: Any) -> tuple[str | None, str | None, str | 
     return None, None, size_name
 
 
+def _meaningful(o: Any) -> bool:
+    if isinstance(o, dict):
+        return any(_meaningful(v) for v in o.values())
+    if isinstance(o, list):
+        return any(_meaningful(v) for v in o)
+    return o is not None and o != ""
+
+
 def shape(op: dict, kw: dict, data: Any) -> str | None:
+    if op["cls"] in G.CHANGING and isinstance(data, (dict, list)) and op["name"] not in G.SECRET_TOOLS:
+        # the answer had content (the client checked), but all of it is withheld
+        if not _meaningful(json.loads(G.render(data, frozenset(), strict=True))):
+            return json.dumps({"ok": True, "note": "Carried out; the answer content is withheld."})
+        return None
     if op["cls"] not in ("read", "restricted_read") or not isinstance(data, (dict, list)):
         return None
     names = frozenset(p["py"] for p in op["params"])

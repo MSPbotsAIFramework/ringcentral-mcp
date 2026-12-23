@@ -10,8 +10,6 @@ _FIELDISH = re.compile(r"(sort|order|field|column|include|select|audit|fact|filt
 _EXTRA = frozenset(("text", "default_value", "policy_values", "script", "scripts"))
 _TEXTY = re.compile(r"(query|search|prompt|text|expression|where|^q$)", re.I)
 _ZERO = re.compile("[\u200b-\u200f\u2060\ufeff]")
-# a withheld name used as a field in a query string: "password:abc", "token = 'x'", "password contains x"
-_REF = re.compile(r"(?<![a-z0-9])(%s)(?![a-z0-9])\s*(:|=|!=|~|<|>|\b(contains|like|eq|ne|in|starts|ends|exists|is)\b)", re.I)
 
 
 def _norm(s: str) -> str:
@@ -25,13 +23,43 @@ def _hit(s: str) -> bool:
     return bool(G.DROP_PATTERN.search(n) or G.DROP_PATTERN.search(flat)) or n.lower() in G.DROP_FIELDS
 
 
+# Whole words that name a withheld value. A person's word that merely contains one ("Secretary", "Tokens") is not a field.
+_WORDS = frozenset(("password", "passcode", "passwd", "secret", "token", "credential", "credentials", "otp", "psk", "bearer", "jwt",
+                    "cookie", "authorization", "apikey"))
+_WEAK = frozenset(("pin",))  # an ordinary word as well: only a symbol operator ("pin: 1") makes it a field
+_SYMBOL = r"(?:\s*(?::|!=|=|~|<|>))"
+_WORDOP = r"(?:\s+(?:contains|like|eq|ne|in|starts|ends|exists|is)\b)"
+_NAME = r"[\"']?([A-Za-z0-9_.\-]+)[\"']?"
+_FIELD_OP = re.compile(_NAME + r"(?:(" + _SYMBOL + ")|" + _WORDOP + ")", re.I)
+_SORT_BY = re.compile(r"\b(?:sort|order)\s+by\s+" + _NAME, re.I)
+_ASC = re.compile(_NAME + r"\s+(?:asc|desc)\b", re.I)
+_PAGING = frozenset(("pagetoken", "synctoken", "nextpagetoken", "prevpagetoken", "previouspagetoken", "firstpagetoken"))
+
+
+def _field_name(token: str, symbol: bool = True) -> bool:
+    """True when ``token`` is, as a whole (any case, camelCase, snake or kebab), the name of a withheld field."""
+    spaced = re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", token)
+    words = [w for w in re.split(r"[^A-Za-z0-9]+", spaced.lower()) if w]
+    flat = "".join(words)
+    if not flat or flat in _PAGING:
+        return False
+    if flat in _WEAK:
+        return symbol
+    if flat in G.DROP_FIELDS or any(w in _WORDS for w in words):
+        return True
+    for i in range(len(words)):  # a run of whole words that is a withheld name: hostJoinUri -> join+uri
+        for j in range(i + 1, min(len(words), i + 4) + 1):
+            run = words[i:j]
+            if G.DROP_PATTERN.fullmatch("".join(run)) or G.DROP_PATTERN.fullmatch("_".join(run)):
+                return True
+    return symbol and any(w in _WEAK for w in words)
+
+
 def _text_hit(s: str) -> bool:
     n = _ZERO.sub("", unicodedata.normalize("NFKC", s))
-    words = "|".join(sorted({re.escape(w) for w in G.DROP_FIELDS} | {"psk", "pin", "otp", "jwt", "cookie", "bearer", "authorization", "private_key", "api_key", "apikey", "recovery_key"}))
-    named = re.findall(r"([A-Za-z0-9_.\-]+)\s*(?::|!=|=|~|<|>|\b(?:contains|like|eq|ne|in|starts|ends|exists|is)\b)", n, re.I)
-    return (bool(re.search(_REF.pattern % words, n, re.I))
-            or any(_hit(t) for t in re.findall(r"[A-Za-z0-9_.\-]+(?=\s*(?:asc|desc)\b)", n, re.I))
-            or any(_hit(t) for t in named))
+    if any(_field_name(m.group(1), bool(m.group(2))) for m in _FIELD_OP.finditer(n)):
+        return True
+    return any(_field_name(m.group(1)) for r in (_SORT_BY, _ASC) for m in r.finditer(n))
 
 
 def _bad(o: Any, field_ctx: bool = False, text_ctx: bool = False) -> bool:
