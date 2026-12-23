@@ -1,5 +1,6 @@
 import asyncio
 import base64
+from http.cookiejar import CookieJar, DefaultCookiePolicy
 from typing import Any
 from urllib.parse import urlparse
 
@@ -57,10 +58,22 @@ _MAX_BACKOFF_SECONDS = 20.0
 _http_client: httpx.AsyncClient | None = None
 
 
+class _RejectAllCookies(DefaultCookiePolicy):
+    """Never store or send a cookie: the HTTP client is shared by every tenant."""
+
+    def set_ok(self, cookie, request) -> bool:
+        return False
+
+    def return_ok(self, cookie, request) -> bool:
+        return False
+
+
 def _get_http_client() -> httpx.AsyncClient:
     global _http_client
     if _http_client is None:
-        _http_client = httpx.AsyncClient(timeout=_TIMEOUT, follow_redirects=True)
+        _http_client = httpx.AsyncClient(
+            cookies=CookieJar(policy=_RejectAllCookies()), timeout=_TIMEOUT, follow_redirects=True
+        )
     return _http_client
 
 
@@ -96,6 +109,47 @@ class RingCentralError(Exception):
         return error_envelope(code, self.message, retryable)
 
 
+_FIX_CREDENTIALS = "Ask the user to correct the RingCentral credentials in MSPbots."
+
+
+def _login_error(resp: httpx.Response, oauth_error: Any) -> RingCentralError:
+    """Fixed texts only: RingCentral's own message repeats the submitted Client ID."""
+    status = resp.status_code
+    if status == 429:
+        wait = str(resp.headers.get("Retry-After") or "")
+        seconds = wait if wait.isdigit() else "60"
+        return RingCentralError(
+            429,
+            "RingCentral is limiting sign-ins (HTTP 429, about 5 per user per minute). "
+            f"Wait {seconds} seconds before the next call; calling sooner restarts the wait.",
+        )
+    if oauth_error == "invalid_client":
+        return RingCentralError(
+            401, f"RingCentral rejected the Client ID or Client Secret. {_FIX_CREDENTIALS}"
+        )
+    if oauth_error == "invalid_grant":
+        return RingCentralError(
+            401,
+            "RingCentral rejected the JWT credential: it is wrong, expired, revoked, or not "
+            f"allowed for this app. {_FIX_CREDENTIALS}",
+        )
+    if oauth_error == "unauthorized_client":
+        return RingCentralError(
+            401,
+            "This RingCentral app may not sign in with a JWT; its authentication type must be "
+            f"JWT auth flow. {_FIX_CREDENTIALS}",
+        )
+    if status in (400, 401, 403):
+        return RingCentralError(
+            401, f"RingCentral rejected the sign-in (HTTP {status}). {_FIX_CREDENTIALS}"
+        )
+    if status >= 500:
+        return RingCentralError(status, f"RingCentral sign-in is unavailable (HTTP {status}).")
+    return RingCentralError(
+        502, f"RingCentral sign-in returned an unexpected response (HTTP {status})."
+    )
+
+
 class RingCentralClient:
     """Async httpx client wrapping the RingCentral REST API.
 
@@ -129,17 +183,34 @@ class RingCentralClient:
         self._server = server
 
     async def _login(self) -> str:
+        """Exchange the JWT for an access token. Sent once, never retried.
+
+        RingCentral allows about 5 token requests per user per minute, and a
+        request sent while limited restarts the waiting period.
+        """
         basic = base64.b64encode(f"{self._client_id}:{self._client_secret}".encode()).decode()
-        body = await self._send(
-            "POST",
-            TOKEN_URL,
-            headers={
-                "Authorization": f"Basic {basic}",
-                "Content-Type": "application/x-www-form-urlencoded",
-            },
-            data={"grant_type": JWT_GRANT_TYPE, "assertion": self._jwt},
-        )
-        return body["access_token"]
+        try:
+            resp = await _get_http_client().request(
+                "POST",
+                TOKEN_URL,
+                headers={
+                    "Authorization": f"Basic {basic}",
+                    "Content-Type": "application/x-www-form-urlencoded",
+                },
+                data={"grant_type": JWT_GRANT_TYPE, "assertion": self._jwt},
+            )
+        except httpx.RequestError as e:
+            raise RingCentralError(
+                0, f"Could not reach RingCentral to sign in: {type(e).__name__}"
+            ) from None
+        try:
+            body = resp.json()
+        except ValueError:
+            body = None
+        body = body if isinstance(body, dict) else {}
+        if resp.status_code == 200 and body.get("access_token"):
+            return body["access_token"]
+        raise _login_error(resp, body.get("error"))
 
     def _clean_params(self, params: dict | None) -> dict:
         if not params:

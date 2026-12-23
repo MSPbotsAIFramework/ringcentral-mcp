@@ -134,6 +134,8 @@ def create_mcp_server(settings: Settings) -> FastMCP:
             "ringcentral_download_call_recording."
         ),
         transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=False),
+        # Every request carries its own credentials, so no session may outlive it.
+        stateless_http=True,
     )
 
     def client_factory() -> RingCentralClient | None:

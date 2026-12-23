@@ -112,6 +112,19 @@ Every request to `/mcp` must include **either** the OAuth access-token header (s
 | `X-RingCentral-Server` | string | No | `https://platform.ringcentral.com` | `https` hosts of `ringcentral.com` and its subdomains only (e.g. `https://platform.devtest.ringcentral.com` for the developer sandbox) | RingCentral API host used with the access token; any other value returns `invalid_argument` and no request is made | `https://platform.devtest.ringcentral.com` |
 | `X-RingCentral-Jwt` | string | Yes (JWT form) | None | None | JWT credential bound to a Service User (generated under Roles & Permissions in the RingCentral admin console); this service exchanges it for a short-lived access token and never stores it on disk | `eyJhbGciOiJSUzI1NiIs...`(a long JWT string) |
 
+### Where to get the three JWT values
+
+1. Sign in to the [RingCentral Developer Console](https://developers.ringcentral.com/console) with an account of your own RingCentral organization, open **Apps** and click **Create App > REST API App**.
+2. Under **Authentication** choose **JWT auth flow**. Under **Security** choose the private option (callable only with credentials from the same RingCentral account) and add only the read permissions you need: `ReadAccounts` (account, extensions), `ReadPresence`, `ReadCallLog`, `ReadContacts` (personal contacts) and `ReadCallRecording` (recordings).
+3. The app's dashboard shows the **Client ID** and **Client Secret**.
+4. Hover over your name (top right), open **Credentials** and click **Create JWT**. Allow it for your organization's apps, or only for the app above by entering its Client ID. Copy the **JWT**.
+
+The JWT acts as the RingCentral user who created it, so the tools see what that user may see; the company-wide call log needs a user with that right. A dedicated service user is recommended. The credentials must be for the production environment (`platform.ringcentral.com`); the JWT form does not support the developer sandbox.
+
+**Sign-in limit:** each tool call exchanges the JWT once, and RingCentral by default allows 5 such sign-ins per user per minute. Beyond that a tool returns `rate_limited` with the seconds to wait. Sign-ins are never retried automatically.
+
+Rejected credentials return an `unauthorized` error that says whether the Client ID / Secret or the JWT was refused, without repeating any value.
+
 With the access-token form, a RingCentral 401 (expired or revoked connection) returns a structured `unauthorized` error asking the user to reconnect RingCentral in MSPbots Connect. Neither form complete returns `401 Unauthorized` with a `required_headers` list in the body.
 
 ## Quick Start
