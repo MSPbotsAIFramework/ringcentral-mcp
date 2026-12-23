@@ -6,6 +6,7 @@ from urllib.parse import urlparse
 
 import httpx
 
+from . import token_cache
 from ._json import error_envelope
 
 BASE_URL = "https://platform.ringcentral.com"
@@ -15,6 +16,10 @@ JWT_GRANT_TYPE = "urn:ietf:params:oauth:grant-type:jwt-bearer"
 _ALLOWED_HOST_SUFFIX = "ringcentral.com"
 RECONNECT_MESSAGE = (
     "RingCentral connection expired or was revoked; reconnect RingCentral in MSPbots Connect."
+)
+TOKEN_REFUSED_MESSAGE = (
+    "RingCentral accepted the sign-in but refused the request (HTTP 401). Ask the user to check "
+    "that the RingCentral user who created the JWT is active and the app is enabled."
 )
 
 
@@ -156,10 +161,10 @@ class RingCentralClient:
     Auth: JWT bearer flow (server-to-server, no user browser redirect). A JWT
     credential — issued to a "service user" in the RingCentral admin console —
     is exchanged for a short-lived access token via HTTP Basic Auth of the
-    app's client_id/client_secret on POST /restapi/oauth/token. A fresh access
-    token is cheap to obtain and this service must stay stateless (no
-    cross-request caching of derived tokens, per SOP §3.4), so it
-    re-authenticates on every call rather than caching/refreshing a token.
+    app's client_id/client_secret on POST /restapi/oauth/token. RingCentral
+    allows only about 5 exchanges per user per minute, so the access token is
+    reused until shortly before it expires (see token_cache.py). The access
+    token header (OAuth path) is used as sent and never cached.
 
     Reuses the module-level connection pool (see _get_http_client) across
     every call made through this instance, rather than opening a new
@@ -182,8 +187,8 @@ class RingCentralClient:
         self._access_token = access_token
         self._server = server
 
-    async def _login(self) -> str:
-        """Exchange the JWT for an access token. Sent once, never retried.
+    async def _login(self) -> tuple[str, Any]:
+        """Exchange the JWT for (access token, expires_in). Sent once, never retried.
 
         RingCentral allows about 5 token requests per user per minute, and a
         request sent while limited restarts the waiting period.
@@ -209,7 +214,7 @@ class RingCentralClient:
             body = None
         body = body if isinstance(body, dict) else {}
         if resp.status_code == 200 and body.get("access_token"):
-            return body["access_token"]
+            return body["access_token"], body.get("expires_in")
         raise _login_error(resp, body.get("error"))
 
     def _clean_params(self, params: dict | None) -> dict:
@@ -220,24 +225,49 @@ class RingCentralClient:
     async def get(self, path: str, params: dict | None = None, media: bool = False) -> Any:
         if self._access_token:
             api_base, media_base = resolve_server(self._server)
-            token = self._access_token
-        else:
-            api_base, media_base = BASE_URL, MEDIA_BASE_URL
-            token = await self._login()
-        base = media_base if media else api_base
-        headers = {"Authorization": f"Bearer {token}"}
+            url = f"{media_base if media else api_base}{path}"
+            try:
+                return await self._get_with(self._access_token, url, params, media)
+            except RingCentralError as e:
+                if e.status_code == 401:
+                    raise RingCentralError(401, RECONNECT_MESSAGE) from e
+                raise
+
+        url = f"{MEDIA_BASE_URL if media else BASE_URL}{path}"
+        key = token_cache.cache_key(self._client_id, self._client_secret, self._jwt, BASE_URL)
+        token = token_cache.cached(key)
+        if token:
+            try:
+                return await self._get_with(token, url, params, media)
+            except RingCentralError as e:
+                if e.status_code != 401:
+                    raise
+                # Revoked or expired early: sign in again and retry once (reads only).
+                token_cache.discard(key, token)
+        token = token_cache.cached(key) or await self._sign_in(key)
         try:
-            return await self._send(
-                "GET",
-                f"{base}{path}",
-                headers=headers,
-                params=self._clean_params(params),
-                media=media,
-            )
+            return await self._get_with(token, url, params, media)
         except RingCentralError as e:
-            if self._access_token and e.status_code == 401:
-                raise RingCentralError(401, RECONNECT_MESSAGE) from e
+            if e.status_code == 401:
+                token_cache.discard(key, token)
+                raise RingCentralError(401, TOKEN_REFUSED_MESSAGE) from None
             raise
+
+    async def _sign_in(self, key: str) -> str:
+        try:
+            return await token_cache.sign_in_once(key, self._login)
+        except RingCentralError as e:
+            # Callers that waited together share one exception object; give each its own.
+            raise RingCentralError(e.status_code, e.message) from None
+
+    async def _get_with(self, token: str, url: str, params: dict | None, media: bool) -> Any:
+        return await self._send(
+            "GET",
+            url,
+            headers={"Authorization": f"Bearer {token}"},
+            params=self._clean_params(params),
+            media=media,
+        )
 
     async def _send(
         self,

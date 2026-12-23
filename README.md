@@ -82,7 +82,7 @@ RingCentral is a cloud phone / UCaaS (telephony) platform MSPs use to manage a c
 - "Who staffs the support call queue?" → `ringcentral_list_queues`, then `ringcentral_list_queue_members`
 - "Show recent inbound calls for extension X" / "get that call's recording" → `ringcentral_list_user_call_log` / `ringcentral_list_company_call_log`, then `ringcentral_get_call_recording` using the call log entry's `recording.id`
 
-It follows the MSPbots **Vendor MCP Service SOP**: stateless, no stored credentials, per-request header authentication. All 13 tools are read-only.
+It follows the MSPbots **Vendor MCP Service SOP**: stateless sessions, no stored credentials, per-request header authentication. All 13 tools are read-only.
 
 ## Authentication
 
@@ -96,7 +96,17 @@ Content-Type: application/x-www-form-urlencoded
 grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=<jwt>
 ```
 
-A fresh access token is cheap to obtain and this service must stay stateless, so it re-authenticates on every call rather than caching/refreshing a token — no derived token is ever cached across requests (SOP §3.4).
+### Access token cache (exception to "no caching")
+
+The SOP's default is not to cache anything derived from credentials between requests; §3.4 allows it when the key contains a fingerprint of the credentials and every entry expires. This server uses that exception for the access token of the JWT form only, because RingCentral by default allows **5 sign-ins per user per minute**: signing in on every call would fail after a few tool calls.
+
+- **Kept:** the access token, in process memory only. The client secret and JWT are not kept, and nothing is written to disk or logged. A restart empties the cache.
+- **Key:** SHA-256 of Client ID + Client Secret + JWT + API server. If any of them differs it is a different entry, so one customer can never receive another's token, even with the same Client ID.
+- **Expiry:** 2 minutes before the `expires_in` RingCentral returned; at most 1000 entries, oldest removed first.
+- **Concurrent calls** with the same credentials share one sign-in. A failed sign-in is not cached.
+- **A 401 with a cached token** drops it, signs in again and repeats the read once.
+
+The `X-RingCentral-Access-Token` form is never cached.
 
 **Credentials are read from HTTP headers only, on every request — never from environment variables.** There is no local/single-tenant fallback mode; this keeps one tenant's credentials from ever leaking into another tenant's request.
 
@@ -121,7 +131,7 @@ Every request to `/mcp` must include **either** the OAuth access-token header (s
 
 The JWT acts as the RingCentral user who created it, so the tools see what that user may see; the company-wide call log needs a user with that right. A dedicated service user is recommended. The credentials must be for the production environment (`platform.ringcentral.com`); the JWT form does not support the developer sandbox.
 
-**Sign-in limit:** each tool call exchanges the JWT once, and RingCentral by default allows 5 such sign-ins per user per minute. Beyond that a tool returns `rate_limited` with the seconds to wait. Sign-ins are never retried automatically.
+**Sign-in limit:** RingCentral by default allows 5 sign-ins per user per minute. The access token is reused until it is about to expire, so normal use stays far below that. If the limit is reached anyway (for example the same user signs in from other apps), a tool returns `rate_limited` with the seconds to wait. Sign-ins are never repeated automatically after a failure.
 
 Rejected credentials return an `unauthorized` error that says whether the Client ID / Secret or the JWT was refused, without repeating any value.
 
