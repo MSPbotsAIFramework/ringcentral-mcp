@@ -27,7 +27,9 @@ def _build_http_app(mcp, settings):
 
 def main() -> None:
     settings = get_settings()
-    mcp = create_mcp_server(settings)
+    from .tools import explicit
+
+    mcp = create_mcp_server(settings, check_grant=explicit.opened)
 
     import uvicorn
 
