@@ -120,7 +120,7 @@ Every request to `/mcp` must include **either** the OAuth access-token header (s
 | `X-RingCentral-Client-Secret` | string | Yes (JWT form) | None | None | Client Secret of the RingCentral App | `xYz123AbC456DeF789` |
 | `X-RingCentral-Access-Token` | string | Yes, unless the three JWT headers are sent | None | None | OAuth access token issued to the connected admin; used as the Bearer token, never stored or logged | `eyJhbGciOiJSUzI1NiIs...` |
 | `X-RingCentral-Server` | string | No | `https://platform.ringcentral.com` | `https` hosts of `ringcentral.com` and its subdomains only (e.g. `https://platform.devtest.ringcentral.com` for the developer sandbox) | RingCentral API host used with the access token; any other value returns `invalid_argument` and no request is made | `https://platform.devtest.ringcentral.com` |
-| `X-RingCentral-Jwt` | string | Yes (JWT form) | None | None | JWT credential bound to a Service User (generated under Roles & Permissions in the RingCentral admin console); this service exchanges it for a short-lived access token and never stores it on disk | `eyJhbGciOiJSUzI1NiIs...`(a long JWT string) |
+| `X-RingCentral-Jwt-Credential` | string | Yes (JWT form) | None | None | JWT credential bound to a Service User (generated under Roles & Permissions in the RingCentral admin console); this service exchanges it for a short-lived access token and never stores it on disk | `eyJhbGciOiJSUzI1NiIs...`(a long JWT string) |
 
 ### Where to get the three JWT values
 
@@ -131,7 +131,7 @@ Every request to `/mcp` must include **either** the OAuth access-token header (s
 
 The JWT acts as the RingCentral user who created it, so the tools see what that user may see; the company-wide call log needs a user with that right. A dedicated service user is recommended. The credentials must be for the production environment (`platform.ringcentral.com`); the JWT form does not support the developer sandbox.
 
-**Sign-in limit:** RingCentral by default allows 5 sign-ins per user per minute. The access token is reused until it is about to expire, so normal use stays far below that. If the limit is reached anyway (for example the same user signs in from other apps), a tool returns `rate_limited` with the seconds to wait. Sign-ins are never repeated automatically after a failure.
+**Sign-in limit:** RingCentral by default allows 5 sign-ins per user per minute. The access token is reused until it is about to expire, so normal use stays far below that. If the limit is reached anyway (for example the same user signs in from other apps), a tool returns `rate_limited` with the seconds to wait. Sign-ins are never repeated automatically after a failure, and never follow a redirect.
 
 Rejected credentials return an `unauthorized` error that says whether the Client ID / Secret or the JWT was refused, without repeating any value.
 
@@ -180,7 +180,7 @@ POST http://localhost:8080/mcp
 
 Connect your MCP client with:
 - Transport: `http` (Streamable HTTP)
-- Headers: `X-RingCentral-Access-Token` (optional `X-RingCentral-Server`), or `X-RingCentral-Client-Id`, `X-RingCentral-Client-Secret`, `X-RingCentral-Jwt`
+- Headers: `X-RingCentral-Access-Token` (optional `X-RingCentral-Server`), or `X-RingCentral-Client-Id`, `X-RingCentral-Client-Secret`, `X-RingCentral-Jwt-Credential`
 
 ## Available Tools (13)
 
@@ -197,10 +197,28 @@ Connect your MCP client with:
 | `ringcentral_list_external_contacts` | List the personal address book contacts of an extension | `extension_id?`(default `~`), `starts_with?`, `phone_number?`, `page?`, `per_page?` | `GET /restapi/v1.0/account/~/extension/{extensionId}/address-book/contact` |
 | `ringcentral_list_company_call_log` | List the company-wide call log | `date_from?`, `date_to?`, `view?`, `direction?`, `type?`, `phone_number?`, `page?`, `per_page?` | `GET /restapi/v1.0/account/~/call-log` |
 | `ringcentral_list_user_call_log` | List a single extension's call log | `extension_id?`(default `~`), `date_from?`, `date_to?`, `view?`, `direction?`, `phone_number?`, `page?`, `per_page?` | `GET /restapi/v1.0/account/~/extension/{extensionId}/call-log` |
-| `ringcentral_get_call_recording` | Get recording metadata (including the contentUri used for download) | `recording_id`(required, from `recording.id` in the call log) | `GET /restapi/v1.0/account/~/recording/{recordingId}` |
+| `ringcentral_get_call_recording` | Get recording metadata (its contentUri needs a RingCentral access token to open) | `recording_id`(required, from `recording.id` in the call log) | `GET /restapi/v1.0/account/~/recording/{recordingId}` |
 | `ringcentral_download_call_recording` | Get the recording media's content-type/size (without the audio itself) | `recording_id`(required) | `GET /restapi/v1.0/account/~/recording/{recordingId}/content` |
 
-`page`/`per_page` on list tools: this server caps `per_page` at **200** regardless of the higher limits some RingCentral endpoints document (call-log endpoints allow up to 1000, `directory/entries` up to 2000) — 200 is the stricter of "our SOP ceiling" vs. "vendor's real max" in every case here, so 200 always governs. `per_page` is otherwise passed straight through to RingCentral's own `perPage` query parameter.
+### Paging
+
+Lists return `{records, count, total, page, per_page, has_more, next_page, next_per_page}`. The default page is **25** records and the maximum **200** (stricter than every RingCentral limit). While `has_more` is true, call again with **both** `page` = `next_page` and `per_page` = `next_per_page`, and the same filters. A result is capped at 20,000 characters; when a page does not fit, only its first records are returned and `next_page` / `next_per_page` are set so that the next call starts right after the last one. Nothing is skipped or repeated.
+
+### Call logs
+
+- **Without `date_from` only the last 24 hours before `date_to` are covered** (RingCentral's own default). The result always contains `date_range` with the exact period, and a `note` when the default applied. Repeat that range as `date_from` / `date_to` when paging.
+- Dates are ISO 8601, UTC when no offset is given. A `date_to` without a time includes that whole UTC day.
+- `phone_number` needs the country code; a leading `+` and punctuation are removed, as the call-log API requires.
+
+### Errors, retries and time limit
+
+Errors come back as `{"error": {"code", "message", "retryable"}}` with fixed texts; RingCentral's own error text is never passed on (a 403 names the missing permission when it is one of the known names).
+
+- A redirect, a page that is not JSON, an empty reply or a list without `records` is an `upstream_error`, never an empty result.
+- On 429 the server waits once for `Retry-After` when that is at most 20 seconds, otherwise it returns `rate_limited` with the seconds to wait. No request is sent before that time is over, because RingCentral restarts the waiting period with every request.
+- 5xx and network errors are retried twice. A call ends within 110 seconds, sign-in and retries included.
+- `extension_id`, `queue_id` and `recording_id` become part of the URL path, so anything but letters, digits, `-` and `_` (and `~` for the own extension) is rejected.
+- Logs contain the path and status of each request, not the filters, which can be phone numbers or email addresses.
 
 ## Test Example
 
@@ -218,7 +236,7 @@ curl -X POST http://localhost:8080/mcp \
   -H "Content-Type: application/json" \
   -H "X-RingCentral-Client-Id: <client_id>" \
   -H "X-RingCentral-Client-Secret: <client_secret>" \
-  -H "X-RingCentral-Jwt: <jwt>" \
+  -H "X-RingCentral-Jwt-Credential: <jwt>" \
   -d '{
     "jsonrpc": "2.0",
     "id": 1,
@@ -238,7 +256,7 @@ curl -X POST http://localhost:8080/mcp \
 - **⚠️ Not yet tested against a live RingCentral account.** All 13 tools have been checked structurally only (MCP handshake, tools-list, schema validity, `/health`, gateway 401 credential-gating). Per the parent ClickUp task, this is currently blocked at the business/procurement level — MSPbots has never purchased a RingCentral service (no paid user seat), and a JWT credential can only be bound to a real service user account, so no test credentials are available yet.
 - The access-token path (PRD-22877) is covered by unit tests with a mocked RingCentral API only; it needs the gateway's RingCentral OAuth module and a RingCentral developer sandbox account for an end-to-end check.
 - Endpoints verified directly against RingCentral's official OpenAPI spec — not guessed.
-- `ringcentral_get_call_recording`/`ringcentral_download_call_recording`: there is no standalone "list all recordings" endpoint — recording IDs must come from a call-log entry's `recording.id` field (query call logs with `recordingType`/`withRecording` params to surface them). `ringcentral_download_call_recording` cannot return actual audio bytes (not representable as MCP tool text output) — it returns content-type/size only; use `ringcentral_get_call_recording`'s `contentUri` field for an actual download URL.
+- `ringcentral_get_call_recording`/`ringcentral_download_call_recording`: there is no standalone "list all recordings" endpoint — recording IDs must come from a call-log entry's `recording.id` field (query call logs with `recordingType`/`withRecording` params to surface them). `ringcentral_download_call_recording` cannot return actual audio bytes (not representable as MCP tool text output) — it returns content-type/size only; the `contentUri` returned by `ringcentral_get_call_recording` needs a RingCentral access token, so it does not open in a browser by itself.
 - "Queues" have no separate `/call-queue` resource type in RingCentral's model — they're extensions with type Department/Call Queue, exposed at the dedicated `/call-queues` paths used here.
 - Scope is limited to the 13 operations above, not RingCentral's full API surface (which also includes messaging/SMS, meetings, fax, call control/RingOut, and account provisioning).
 - This server only runs in HTTP/gateway mode (no stdio transport, no single-tenant env-var credential mode) — the SOP requires credentials to come exclusively from per-request headers, so a code path that reads them from the environment instead was removed rather than kept as a "local dev convenience."

@@ -103,7 +103,7 @@ class _FakeHttp:
         self.resp = resp
         self.calls = []
 
-    async def request(self, method, url, headers=None, params=None, data=None):
+    async def request(self, method, url, headers=None, params=None, data=None, **_):
         self.calls.append({"method": method, "url": url, "headers": headers, "params": params})
         return self.resp
 
@@ -147,7 +147,7 @@ def test_company_call_log_passes_phone_number_filter():
         _FakeResp(body=_CALLS),
     )
     p = fake.calls[0]["params"]
-    assert p["phoneNumber"] == "+15551234567" and p["dateFrom"] and p["dateTo"]
+    assert p["phoneNumber"] == "15551234567" and p["dateFrom"] and p["dateTo"]
     assert fake.calls[0]["headers"]["Authorization"] == "Bearer tok"
     assert len(fake.calls) == 1  # no JWT exchange on the token path
     assert "Inbound" in text
@@ -157,7 +157,7 @@ def test_user_call_log_passes_phone_number_filter():
     fake, _ = _call(
         "ringcentral_list_user_call_log", {"phone_number": "+15551234567"}, _FakeResp(body=_CALLS)
     )
-    assert fake.calls[0]["params"]["phoneNumber"] == "+15551234567"
+    assert fake.calls[0]["params"]["phoneNumber"] == "15551234567"
 
 
 def test_list_extensions_returns_name_number_email():

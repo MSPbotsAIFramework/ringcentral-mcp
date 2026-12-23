@@ -1,4 +1,5 @@
 import contextvars
+import logging
 
 from mcp.server.fastmcp import FastMCP
 from mcp.server.transport_security import TransportSecuritySettings
@@ -6,6 +7,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
+from ._arguments import EnvelopeFastMCP
 from .api_client import RingCentralClient
 from .config import Settings
 
@@ -14,7 +16,9 @@ from .config import Settings
 # breaking change and must not be done silently.
 CLIENT_ID_HEADER = "X-RingCentral-Client-Id"
 CLIENT_SECRET_HEADER = "X-RingCentral-Client-Secret"
-JWT_HEADER = "X-RingCentral-Jwt"
+# MSPbots shows the form fields ordered by header name length, then alphabetically (JSONB key
+# order). These names keep the form in the order a person expects: ID, Secret, JWT.
+JWT_HEADER = "X-RingCentral-Jwt-Credential"
 # OAuth path (PRD-22877): the gateway sends the access token it obtained for
 # the connected admin, and optionally the API host (developer sandbox).
 ACCESS_TOKEN_HEADER = "X-RingCentral-Access-Token"
@@ -114,7 +118,7 @@ def create_mcp_server(settings: Settings) -> FastMCP:
     # DNS-rebinding protection is a browser-oriented safeguard that rejects
     # non-localhost Host headers with 421. Disable it so the server works
     # correctly behind a reverse proxy or docker network.
-    mcp = FastMCP(
+    mcp = EnvelopeFastMCP(
         name="ringcentral-mcp",
         instructions=(
             "RingCentral is a cloud phone/UCaaS platform: it provides an "
@@ -131,12 +135,20 @@ def create_mcp_server(settings: Settings) -> FastMCP:
             "ringcentral_list_queues then ringcentral_list_queue_members to "
             "see who staffs a queue; a call-log entry's recording.id feeds "
             "ringcentral_get_call_recording / "
-            "ringcentral_download_call_recording."
+            "ringcentral_download_call_recording. Lists return 25 records by "
+            "default: while has_more is true, pass next_page as page and "
+            "next_per_page as per_page, with the same filters. Call logs "
+            "cover only the last 24 hours unless date_from is given; "
+            "date_range in the result says what was covered."
         ),
         transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=False),
         # Every request carries its own credentials, so no session may outlive it.
         stateless_http=True,
     )
+
+    # httpx logs full URLs, and filters can be phone numbers or email addresses;
+    # api_client logs each request without them.
+    logging.getLogger("httpx").setLevel(logging.WARNING)
 
     def client_factory() -> RingCentralClient | None:
         return get_client_from_context(settings)

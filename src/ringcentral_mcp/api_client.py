@@ -1,5 +1,11 @@
 import asyncio
 import base64
+import logging
+import math
+import re
+import time
+from asyncio import timeout
+from dataclasses import dataclass
 from http.cookiejar import CookieJar, DefaultCookiePolicy
 from typing import Any
 from urllib.parse import urlparse
@@ -8,6 +14,8 @@ import httpx
 
 from . import token_cache
 from ._json import error_envelope
+
+logger = logging.getLogger("ringcentral_mcp.api")
 
 BASE_URL = "https://platform.ringcentral.com"
 MEDIA_BASE_URL = "https://media.ringcentral.com"
@@ -51,9 +59,20 @@ def resolve_server(server: str | None) -> tuple[str, str]:
 
 
 _TIMEOUT = httpx.Timeout(connect=5.0, read=30.0, write=10.0, pool=5.0)
-_RETRYABLE_STATUS = {429, 500, 502, 503, 504}
-_MAX_RETRIES = 3
-_MAX_BACKOFF_SECONDS = 20.0
+_MAX_RETRIES = 2
+# A wait asked for by the API (Retry-After) up to this long is waited out once, in full; a longer
+# one is reported at once. No request is ever sent before that time is over: RingCentral restarts
+# the waiting period with every request it gets while limiting.
+_MAX_WAIT_SECONDS = 20
+# Hard limit for one HTTP request, start to end (the httpx read timeout only limits the gap
+# between two chunks).
+_REQUEST_SECONDS = 35.0
+# Whole-call budget: sign-in, every attempt and the waits between them. The gateway times a tool
+# call out at 120s. A retry starts only when it would still end inside the budget.
+_CALL_BUDGET_SECONDS = 110.0
+
+DEFAULT_PER_PAGE = 25
+MAX_PER_PAGE = 200
 
 # One shared connection pool for the process lifetime. No credentials are
 # ever stored on it — client_id/client_secret/jwt are passed per-request via
@@ -77,7 +96,7 @@ def _get_http_client() -> httpx.AsyncClient:
     global _http_client
     if _http_client is None:
         _http_client = httpx.AsyncClient(
-            cookies=CookieJar(policy=_RejectAllCookies()), timeout=_TIMEOUT, follow_redirects=True
+            cookies=CookieJar(policy=_RejectAllCookies()), timeout=_TIMEOUT
         )
     return _http_client
 
@@ -114,6 +133,25 @@ class RingCentralError(Exception):
         return error_envelope(code, self.message, retryable)
 
 
+UNEXPECTED_MESSAGE = (
+    "RingCentral returned an unexpected response (HTTP {status}) instead of data. This does not "
+    "mean there is nothing. Try again later; if it keeps happening, contact MSPbots support."
+)
+# Permission names RingCentral puts in a 403. Only these fixed names are repeated to the caller.
+_PERMISSIONS = (
+    "ReadAccounts",
+    "ReadPresence",
+    "ReadCallLog",
+    "ReadContacts",
+    "ReadCallRecording",
+    "ReadCompanyInfo",
+    "ReadExtensions",
+    "ReadCompanyPhoneNumbers",
+    "ReadPresenceStatus",
+    "FullCompanyCallLog",
+    "ReadPersonalContacts",
+)
+
 _FIX_CREDENTIALS = "Ask the user to correct the RingCentral credentials in MSPbots."
 
 
@@ -121,12 +159,10 @@ def _login_error(resp: httpx.Response, oauth_error: Any) -> RingCentralError:
     """Fixed texts only: RingCentral's own message repeats the submitted Client ID."""
     status = resp.status_code
     if status == 429:
-        wait = str(resp.headers.get("Retry-After") or "")
-        seconds = wait if wait.isdigit() else "60"
         return RingCentralError(
             429,
             "RingCentral is limiting sign-ins (HTTP 429, about 5 per user per minute). "
-            f"Wait {seconds} seconds before the next call; calling sooner restarts the wait.",
+            f"{_wait_hint(resp)}",
         )
     if oauth_error == "invalid_client":
         return RingCentralError(
@@ -153,6 +189,17 @@ def _login_error(resp: httpx.Response, oauth_error: Any) -> RingCentralError:
     return RingCentralError(
         502, f"RingCentral sign-in returned an unexpected response (HTTP {status})."
     )
+
+
+@dataclass
+class Page:
+    """One page of a list endpoint, with RingCentral's own paging values."""
+
+    records: list
+    page: int
+    per_page: int
+    total: int | None
+    has_more: bool
 
 
 class RingCentralClient:
@@ -195,19 +242,23 @@ class RingCentralClient:
         """
         basic = base64.b64encode(f"{self._client_id}:{self._client_secret}".encode()).decode()
         try:
-            resp = await _get_http_client().request(
-                "POST",
-                TOKEN_URL,
-                headers={
-                    "Authorization": f"Basic {basic}",
-                    "Content-Type": "application/x-www-form-urlencoded",
-                },
-                data={"grant_type": JWT_GRANT_TYPE, "assertion": self._jwt},
-            )
-        except httpx.RequestError as e:
+            async with timeout(_REQUEST_SECONDS):
+                resp = await _get_http_client().request(
+                    "POST",
+                    TOKEN_URL,
+                    headers={
+                        "Authorization": f"Basic {basic}",
+                        "Content-Type": "application/x-www-form-urlencoded",
+                    },
+                    data={"grant_type": JWT_GRANT_TYPE, "assertion": self._jwt},
+                    follow_redirects=False,  # the JWT goes to RingCentral's sign-in host only
+                )
+        except (httpx.RequestError, TimeoutError) as e:
+            logger.info("ringcentral_sign_in status=0 error=%s", type(e).__name__)
             raise RingCentralError(
                 0, f"Could not reach RingCentral to sign in: {type(e).__name__}"
             ) from None
+        logger.info("ringcentral_sign_in status=%s", resp.status_code)
         try:
             body = resp.json()
         except ValueError:
@@ -222,15 +273,54 @@ class RingCentralClient:
             return {}
         return {k: v for k, v in params.items() if v is not None}
 
-    async def get(self, path: str, params: dict | None = None, media: bool = False) -> Any:
+    async def get(self, path: str, params: dict | None = None) -> dict:
+        """One JSON object."""
+        body = await self._call(path, params, media=False)
+        if not isinstance(body, dict) or not body:
+            raise RingCentralError(502, UNEXPECTED_MESSAGE.format(status=200))
+        return body
+
+    async def media_info(self, path: str) -> dict:
+        """Type and size of a media file; the bytes are not downloaded."""
+        return await self._call(path, None, media=True)
+
+    async def list(
+        self, path: str, params: dict | None, page: int | None, per_page: int | None
+    ) -> Page:
+        """One page of a list endpoint: ``{records, paging, navigation}``."""
+        query = dict(params or {})
+        query["page"] = page or 1
+        query["perPage"] = min(per_page or DEFAULT_PER_PAGE, MAX_PER_PAGE)
+        body = await self.get(path, query)
+        records = body.get("records")
+        # Without a list of records this is no answer: it must not read as "nothing found".
+        if not isinstance(records, list) or not all(isinstance(r, dict) for r in records):
+            raise RingCentralError(502, UNEXPECTED_MESSAGE.format(status=200))
+        paging = body.get("paging") if isinstance(body.get("paging"), dict) else {}
+        number = _positive(paging.get("page")) or query["page"]
+        size = _positive(paging.get("perPage")) or query["perPage"]
+        pages, navigation = paging.get("totalPages"), body.get("navigation")
+        if isinstance(navigation, dict) and navigation.get("nextPage"):
+            more = True
+        elif isinstance(pages, int):
+            more = number < pages
+        elif isinstance(navigation, dict):
+            more = False
+        else:  # RingCentral did not say; a full page may have a successor
+            more = len(records) >= size
+        total = paging.get("totalElements")
+        return Page(records, number, size, total if isinstance(total, int) else None, more)
+
+    async def _call(self, path: str, params: dict | None, media: bool) -> Any:
+        started = time.monotonic()
         if self._access_token:
             api_base, media_base = resolve_server(self._server)
             url = f"{media_base if media else api_base}{path}"
             try:
-                return await self._get_with(self._access_token, url, params, media)
+                return await self._read(self._access_token, url, params, media, started)
             except RingCentralError as e:
                 if e.status_code == 401:
-                    raise RingCentralError(401, RECONNECT_MESSAGE) from e
+                    raise RingCentralError(401, RECONNECT_MESSAGE) from None
                 raise
 
         url = f"{MEDIA_BASE_URL if media else BASE_URL}{path}"
@@ -238,15 +328,17 @@ class RingCentralClient:
         token = token_cache.cached(key)
         if token:
             try:
-                return await self._get_with(token, url, params, media)
+                return await self._read(token, url, params, media, started)
             except RingCentralError as e:
                 if e.status_code != 401:
                     raise
                 # Revoked or expired early: sign in again and retry once (reads only).
                 token_cache.discard(key, token)
+            if time.monotonic() - started + 2 * _REQUEST_SECONDS > _CALL_BUDGET_SECONDS:
+                raise RingCentralError(0, "RingCentral answered too slowly. Try again.")
         token = token_cache.cached(key) or await self._sign_in(key)
         try:
-            return await self._get_with(token, url, params, media)
+            return await self._read(token, url, params, media, started)
         except RingCentralError as e:
             if e.status_code == 401:
                 token_cache.discard(key, token)
@@ -260,88 +352,146 @@ class RingCentralClient:
             # Callers that waited together share one exception object; give each its own.
             raise RingCentralError(e.status_code, e.message) from None
 
-    async def _get_with(self, token: str, url: str, params: dict | None, media: bool) -> Any:
-        return await self._send(
-            "GET",
-            url,
-            headers={"Authorization": f"Bearer {token}"},
-            params=self._clean_params(params),
-            media=media,
-        )
-
-    async def _send(
-        self,
-        method: str,
-        url: str,
-        headers: dict,
-        params: dict | None = None,
-        data: dict | None = None,
-        media: bool = False,
+    async def _read(
+        self, token: str, url: str, params: dict | None, media: bool, started: float
     ) -> Any:
-        client = _get_http_client()
-        last_exc: Exception | None = None
-        for attempt in range(_MAX_RETRIES + 1):
+        """GET with retries. ``started`` is when the whole tool call began."""
+        headers = {"Authorization": f"Bearer {token}"}
+        path = urlparse(url).path
+        attempt = 0
+        rate_limited = False
+        while True:
+            t0 = time.monotonic()
+            resp: httpx.Response | None = None
+            result: Any = None
+            error: RingCentralError | None = None
             try:
-                resp = await client.request(method, url, headers=headers, params=params, data=data)
+                async with timeout(_REQUEST_SECONDS):
+                    resp, result = await self._send(url, headers, self._clean_params(params), media)
+                status = resp.status_code
+            except (httpx.TimeoutException, TimeoutError):
+                status, error = 0, RingCentralError(0, "RingCentral did not answer in time.")
             except httpx.RequestError as e:
-                last_exc = e
-                if attempt < _MAX_RETRIES:
-                    await asyncio.sleep(min(2**attempt, _MAX_BACKOFF_SECONDS))
-                    continue
-                raise RingCentralError(0, f"{e or type(e).__name__} (url={url})") from e
+                status = 0
+                error = RingCentralError(0, f"Could not reach RingCentral: {type(e).__name__}")
 
-            if resp.status_code in _RETRYABLE_STATUS and attempt < _MAX_RETRIES:
-                delay = self._retry_delay(resp, attempt)
+            # No query string: filters can be phone numbers or email addresses.
+            logger.info(
+                "ringcentral_api path=%s status=%s ms=%d attempt=%d",
+                path,
+                status,
+                (time.monotonic() - t0) * 1000,
+                attempt,
+            )
+
+            # Reads only, so a failure that may pass is retried: 5xx, network, one short 429.
+            delay = _retry_delay(status, resp, attempt, rate_limited)
+            rate_limited = rate_limited or status == 429
+            elapsed = time.monotonic() - started
+            if delay is not None and elapsed + delay + _REQUEST_SECONDS <= _CALL_BUDGET_SECONDS:
+                attempt += 1
                 await asyncio.sleep(delay)
                 continue
+            if error is not None:
+                raise error
+            assert resp is not None
+            if resp.status_code >= 400:
+                raise RingCentralError(resp.status_code, _error_message(resp))
+            if resp.status_code != 200:  # redirects, 204, 304: no data
+                raise RingCentralError(502, UNEXPECTED_MESSAGE.format(status=resp.status_code))
+            return result if media else _parse_body(resp)
 
-            self._raise_for_status(resp)
-            return self._parse_body(resp, media=media)
+    async def _send(
+        self, url: str, headers: dict, params: dict, media: bool
+    ) -> tuple[httpx.Response, dict | None]:
+        client = _get_http_client()
+        if not media:
+            resp = await client.request(
+                "GET", url, headers=headers, params=params, follow_redirects=False
+            )
+            return resp, None
+        async with client.stream("GET", url, headers=headers, follow_redirects=False) as resp:
+            if resp.status_code != 200:
+                await resp.aread()
+                return resp, None
+            return resp, await _media_info(resp)
 
-        # Unreachable in practice (loop always returns or raises above), but
-        # keeps type checkers happy and guards against future edits.
-        if last_exc:
-            raise RingCentralError(0, f"{last_exc}") from last_exc
-        raise RingCentralError(0, "request failed with no response")
 
-    def _retry_delay(self, resp: httpx.Response, attempt: int) -> float:
-        retry_after = resp.headers.get("Retry-After")
-        if retry_after:
-            try:
-                return min(float(retry_after), _MAX_BACKOFF_SECONDS)
-            except ValueError:
-                pass
-        return min(2**attempt, _MAX_BACKOFF_SECONDS)
+async def _media_info(resp: httpx.Response) -> dict:
+    kind = resp.headers.get("content-type", "")
+    if not kind or kind.startswith(("text/", "application/json")):  # a page, not a recording
+        raise RingCentralError(502, UNEXPECTED_MESSAGE.format(status=200))
+    length = resp.headers.get("content-length", "")
+    size = int(length) if length.isdigit() else sum([len(c) async for c in resp.aiter_bytes()])
+    return {
+        "content_type": kind,
+        "content_length": size,
+        "note": "Binary media content: this tool returns metadata only, not the raw bytes.",
+    }
 
-    def _parse_body(self, resp: httpx.Response, media: bool) -> Any:
-        if media:
-            return {
-                "content_type": resp.headers.get("content-type"),
-                "content_length": len(resp.content),
-                "note": (
-                    "Binary media content — this tool returns metadata only, not the raw bytes."
-                ),
-            }
-        if not resp.content:
-            return None
-        try:
-            return resp.json()
-        except ValueError:
-            return {"raw_response": resp.text}
 
-    def _raise_for_status(self, resp: httpx.Response) -> None:
-        if resp.status_code >= 400:
-            try:
-                detail = resp.json()
-                if isinstance(detail, dict):
-                    msg = (
-                        detail.get("message")
-                        or detail.get("error_description")
-                        or detail.get("error")
-                        or str(detail)
-                    )
-                else:
-                    msg = str(detail)
-            except ValueError:
-                msg = resp.text
-            raise RingCentralError(resp.status_code, msg)
+def _positive(value: Any) -> int | None:
+    return value if isinstance(value, int) and value > 0 else None
+
+
+def _retry_after(resp: httpx.Response | None) -> int | None:
+    """Seconds the API asked to wait, rounded up; None when it did not say."""
+    try:
+        seconds = float(resp.headers.get("Retry-After", "")) if resp is not None else math.nan
+    except ValueError:
+        return None
+    return math.ceil(seconds) if math.isfinite(seconds) and seconds >= 0 else None
+
+
+def _wait_hint(resp: httpx.Response) -> str:
+    wait = _retry_after(resp)
+    seconds = 60 if wait is None else wait
+    return f"Wait {seconds} seconds before the next call; calling sooner restarts the wait."
+
+
+def _retry_delay(
+    status: int, resp: httpx.Response | None, attempt: int, rate_limited: bool
+) -> float | None:
+    """Seconds to wait before one more attempt, or None to report the failure now."""
+    if attempt >= _MAX_RETRIES or (status == 429 and rate_limited):
+        return None
+    if status != 429 and status != 0 and status < 500:
+        return None
+    wait = _retry_after(resp)
+    if wait is not None:
+        return float(wait) if wait <= _MAX_WAIT_SECONDS else None
+    return None if status == 429 else float(2**attempt)
+
+
+def _parse_body(resp: httpx.Response) -> Any:
+    try:
+        return resp.json()
+    except ValueError:  # a maintenance or login page, or an empty body
+        raise RingCentralError(502, UNEXPECTED_MESSAGE.format(status=200)) from None
+
+
+def _error_message(resp: httpx.Response) -> str:
+    """Fixed text per status; RingCentral's own text is never passed on."""
+    status = resp.status_code
+    if status == 429:
+        return f"RingCentral is limiting requests (HTTP 429). {_wait_hint(resp)}"
+    if status >= 500:
+        return f"RingCentral is unavailable (HTTP {status}). Try again later."
+    if status in (400, 422):
+        return (
+            f"RingCentral did not accept the request (HTTP {status}). Check the IDs, dates "
+            "and filters."
+        )
+    if status == 401:
+        return "RingCentral rejected the access token (HTTP 401)."  # replaced by the caller
+    if status == 403:
+        text = resp.text[:5000]
+        names = [p for p in _PERMISSIONS if re.search(rf"\b{p}\b", text)]
+        needed = f"the {' and '.join(names)} permission" if names else "a permission for it"
+        return (
+            f"RingCentral refused access to this data (HTTP 403): the app or the user lacks "
+            f"{needed}. Ask the user to add it in RingCentral."
+        )
+    if status == 404:
+        return "RingCentral did not find this (HTTP 404). Check the ID."
+    return f"RingCentral refused the request (HTTP {status}). Do not retry it unchanged."
