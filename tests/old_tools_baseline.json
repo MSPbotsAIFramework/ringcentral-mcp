@@ -1,0 +1,754 @@
+{
+ "ringcentral_download_call_recording": {
+  "annotations": {
+   "destructiveHint": null,
+   "idempotentHint": true,
+   "openWorldHint": null,
+   "readOnlyHint": true,
+   "title": null
+  },
+  "description": "Check a call recording's media content type and size (not the audio itself).\n\n        The audio cannot be returned as text. To listen to it, open the call in RingCentral.\n        ",
+  "inputSchema": {
+   "properties": {
+    "recording_id": {
+     "description": "The recording ID, from a call-log entry's recording.id field.",
+     "title": "Recording Id",
+     "type": "string"
+    }
+   },
+   "required": [
+    "recording_id"
+   ],
+   "title": "ringcentral_download_call_recordingArguments",
+   "type": "object"
+  }
+ },
+ "ringcentral_get_account_info": {
+  "annotations": {
+   "destructiveHint": null,
+   "idempotentHint": true,
+   "openWorldHint": null,
+   "readOnlyHint": true,
+   "title": null
+  },
+  "description": "Get basic company/account information for the current account.",
+  "inputSchema": {
+   "properties": {},
+   "title": "ringcentral_get_account_infoArguments",
+   "type": "object"
+  }
+ },
+ "ringcentral_get_call_recording": {
+  "annotations": {
+   "destructiveHint": null,
+   "idempotentHint": true,
+   "openWorldHint": null,
+   "readOnlyHint": true,
+   "title": null
+  },
+  "description": "Get a call recording's metadata.\n\n        Its contentUri needs a RingCentral access token; it does not open in a browser by itself.\n        ",
+  "inputSchema": {
+   "properties": {
+    "recording_id": {
+     "description": "The recording ID, from a call-log entry's recording.id field.",
+     "title": "Recording Id",
+     "type": "string"
+    }
+   },
+   "required": [
+    "recording_id"
+   ],
+   "title": "ringcentral_get_call_recordingArguments",
+   "type": "object"
+  }
+ },
+ "ringcentral_get_extension": {
+  "annotations": {
+   "destructiveHint": null,
+   "idempotentHint": true,
+   "openWorldHint": null,
+   "readOnlyHint": true,
+   "title": null
+  },
+  "description": "Get a single extension's details.",
+  "inputSchema": {
+   "properties": {
+    "extension_id": {
+     "default": "~",
+     "description": "Extension ID, or \"~\" for the authenticated extension.",
+     "title": "Extension Id",
+     "type": "string"
+    }
+   },
+   "title": "ringcentral_get_extensionArguments",
+   "type": "object"
+  }
+ },
+ "ringcentral_get_presence": {
+  "annotations": {
+   "destructiveHint": null,
+   "idempotentHint": true,
+   "openWorldHint": null,
+   "readOnlyHint": true,
+   "title": null
+  },
+  "description": "Get an extension's presence, telephony, and do-not-disturb status.",
+  "inputSchema": {
+   "properties": {
+    "extension_id": {
+     "default": "~",
+     "description": "Extension ID, or \"~\" for the authenticated extension.",
+     "title": "Extension Id",
+     "type": "string"
+    }
+   },
+   "title": "ringcentral_get_presenceArguments",
+   "type": "object"
+  }
+ },
+ "ringcentral_list_company_call_log": {
+  "annotations": {
+   "destructiveHint": null,
+   "idempotentHint": true,
+   "openWorldHint": null,
+   "readOnlyHint": true,
+   "title": null
+  },
+  "description": "List account-wide call log records; only the last 24 hours unless date_from is set.\n\n        date_range in the result is the period covered; repeat it as date_from/date_to with\n        next_page.\n        ",
+  "inputSchema": {
+   "properties": {
+    "date_from": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "ISO 8601 start (UTC if no offset). Default: 24 hours before date_to, so set it to see older calls.",
+     "title": "Date From"
+    },
+    "date_to": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "ISO 8601 end (UTC if no offset; default now). A date alone, e.g. 2026-06-30, includes that whole UTC day.",
+     "title": "Date To"
+    },
+    "direction": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "\"Inbound\" or \"Outbound\".",
+     "title": "Direction"
+    },
+    "page": {
+     "anyOf": [
+      {
+       "minimum": 1,
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Page number (1-based); pass next_page from the previous result. Above 1, per_page is required too.",
+     "title": "Page"
+    },
+    "per_page": {
+     "anyOf": [
+      {
+       "minimum": 1,
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Results per page (default 25, max 200); with page above 1 pass next_per_page from the previous result.",
+     "title": "Per Page"
+    },
+    "phone_number": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Only calls from or to this number, with country code, e.g. 15551234567 (a leading + is accepted).",
+     "title": "Phone Number"
+    },
+    "type": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Call type: \"Voice\" or \"Fax\".",
+     "title": "Type"
+    },
+    "view": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "\"Simple\" or \"Detailed\".",
+     "title": "View"
+    }
+   },
+   "title": "ringcentral_list_company_call_logArguments",
+   "type": "object"
+  }
+ },
+ "ringcentral_list_extensions": {
+  "annotations": {
+   "destructiveHint": null,
+   "idempotentHint": true,
+   "openWorldHint": null,
+   "readOnlyHint": true,
+   "title": null
+  },
+  "description": "List extensions (users, queues, departments) on the account.",
+  "inputSchema": {
+   "properties": {
+    "email": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Extension email address.",
+     "title": "Email"
+    },
+    "extension_number": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Extension short number.",
+     "title": "Extension Number"
+    },
+    "page": {
+     "anyOf": [
+      {
+       "minimum": 1,
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Page number (1-based); pass next_page from the previous result. Above 1, per_page is required too.",
+     "title": "Page"
+    },
+    "per_page": {
+     "anyOf": [
+      {
+       "minimum": 1,
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Results per page (default 25, max 200); with page above 1 pass next_per_page from the previous result.",
+     "title": "Per Page"
+    },
+    "status": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Extension status, e.g. \"Enabled\", \"Disabled\", \"NotActivated\".",
+     "title": "Status"
+    },
+    "type": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Extension type, e.g. \"User\", \"Department\", \"Announcement\".",
+     "title": "Type"
+    }
+   },
+   "title": "ringcentral_list_extensionsArguments",
+   "type": "object"
+  }
+ },
+ "ringcentral_list_external_contacts": {
+  "annotations": {
+   "destructiveHint": null,
+   "idempotentHint": true,
+   "openWorldHint": null,
+   "readOnlyHint": true,
+   "title": null
+  },
+  "description": "List an extension's personal address-book contacts.",
+  "inputSchema": {
+   "properties": {
+    "extension_id": {
+     "default": "~",
+     "description": "Extension ID, or \"~\" for the authenticated extension.",
+     "title": "Extension Id",
+     "type": "string"
+    },
+    "page": {
+     "anyOf": [
+      {
+       "minimum": 1,
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Page number (1-based); pass next_page from the previous result. Above 1, per_page is required too.",
+     "title": "Page"
+    },
+    "per_page": {
+     "anyOf": [
+      {
+       "minimum": 1,
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Results per page (default 25, max 200); with page above 1 pass next_per_page from the previous result.",
+     "title": "Per Page"
+    },
+    "phone_number": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Filter by phone number with country code, e.g. +15551234567.",
+     "title": "Phone Number"
+    },
+    "starts_with": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Filter to contacts whose name starts with this string.",
+     "title": "Starts With"
+    }
+   },
+   "title": "ringcentral_list_external_contactsArguments",
+   "type": "object"
+  }
+ },
+ "ringcentral_list_internal_contacts": {
+  "annotations": {
+   "destructiveHint": null,
+   "idempotentHint": true,
+   "openWorldHint": null,
+   "readOnlyHint": true,
+   "title": null
+  },
+  "description": "List company directory entries (corporate users/extensions).\n\n        If the account is in a federation, entries of the other linked accounts are included.\n        ",
+  "inputSchema": {
+   "properties": {
+    "page": {
+     "anyOf": [
+      {
+       "minimum": 1,
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Page number (1-based); pass next_page from the previous result. Above 1, per_page is required too.",
+     "title": "Page"
+    },
+    "per_page": {
+     "anyOf": [
+      {
+       "minimum": 1,
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Results per page (default 25, max 200); with page above 1 pass next_per_page from the previous result.",
+     "title": "Per Page"
+    },
+    "site_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Filter by business site ID (multi-site accounts).",
+     "title": "Site Id"
+    },
+    "type": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Filter by directory entry type.",
+     "title": "Type"
+    }
+   },
+   "title": "ringcentral_list_internal_contactsArguments",
+   "type": "object"
+  }
+ },
+ "ringcentral_list_phone_numbers": {
+  "annotations": {
+   "destructiveHint": null,
+   "idempotentHint": true,
+   "openWorldHint": null,
+   "readOnlyHint": true,
+   "title": null
+  },
+  "description": "List company and extension phone numbers on the account.",
+  "inputSchema": {
+   "properties": {
+    "page": {
+     "anyOf": [
+      {
+       "minimum": 1,
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Page number (1-based); pass next_page from the previous result. Above 1, per_page is required too.",
+     "title": "Page"
+    },
+    "per_page": {
+     "anyOf": [
+      {
+       "minimum": 1,
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Results per page (default 25, max 200); with page above 1 pass next_per_page from the previous result.",
+     "title": "Per Page"
+    },
+    "status": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Normal, Pending, PortedIn, Temporary or Unknown.",
+     "title": "Status"
+    },
+    "usage_type": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Usage type filter, e.g. \"DirectNumber\", \"CompanyNumber\".",
+     "title": "Usage Type"
+    }
+   },
+   "title": "ringcentral_list_phone_numbersArguments",
+   "type": "object"
+  }
+ },
+ "ringcentral_list_queue_members": {
+  "annotations": {
+   "destructiveHint": null,
+   "idempotentHint": true,
+   "openWorldHint": null,
+   "readOnlyHint": true,
+   "title": null
+  },
+  "description": "List the members of a call queue.",
+  "inputSchema": {
+   "properties": {
+    "page": {
+     "anyOf": [
+      {
+       "minimum": 1,
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Page number (1-based); pass next_page from the previous result. Above 1, per_page is required too.",
+     "title": "Page"
+    },
+    "per_page": {
+     "anyOf": [
+      {
+       "minimum": 1,
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Results per page (default 25, max 200); with page above 1 pass next_per_page from the previous result.",
+     "title": "Per Page"
+    },
+    "queue_id": {
+     "description": "The call queue's extension ID.",
+     "title": "Queue Id",
+     "type": "string"
+    }
+   },
+   "required": [
+    "queue_id"
+   ],
+   "title": "ringcentral_list_queue_membersArguments",
+   "type": "object"
+  }
+ },
+ "ringcentral_list_queues": {
+  "annotations": {
+   "destructiveHint": null,
+   "idempotentHint": true,
+   "openWorldHint": null,
+   "readOnlyHint": true,
+   "title": null
+  },
+  "description": "List call queues on the account.",
+  "inputSchema": {
+   "properties": {
+    "page": {
+     "anyOf": [
+      {
+       "minimum": 1,
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Page number (1-based); pass next_page from the previous result. Above 1, per_page is required too.",
+     "title": "Page"
+    },
+    "per_page": {
+     "anyOf": [
+      {
+       "minimum": 1,
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Results per page (default 25, max 200); with page above 1 pass next_per_page from the previous result.",
+     "title": "Per Page"
+    }
+   },
+   "title": "ringcentral_list_queuesArguments",
+   "type": "object"
+  }
+ },
+ "ringcentral_list_user_call_log": {
+  "annotations": {
+   "destructiveHint": null,
+   "idempotentHint": true,
+   "openWorldHint": null,
+   "readOnlyHint": true,
+   "title": null
+  },
+  "description": "List one extension's call log records; only the last 24 hours unless date_from is set.\n\n        date_range in the result is the period covered; repeat it as date_from/date_to with\n        next_page.\n        ",
+  "inputSchema": {
+   "properties": {
+    "date_from": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "ISO 8601 start (UTC if no offset). Default: 24 hours before date_to, so set it to see older calls.",
+     "title": "Date From"
+    },
+    "date_to": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "ISO 8601 end (UTC if no offset; default now). A date alone, e.g. 2026-06-30, includes that whole UTC day.",
+     "title": "Date To"
+    },
+    "direction": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "\"Inbound\" or \"Outbound\".",
+     "title": "Direction"
+    },
+    "extension_id": {
+     "default": "~",
+     "description": "Extension ID, or \"~\" for the authenticated extension.",
+     "title": "Extension Id",
+     "type": "string"
+    },
+    "page": {
+     "anyOf": [
+      {
+       "minimum": 1,
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Page number (1-based); pass next_page from the previous result. Above 1, per_page is required too.",
+     "title": "Page"
+    },
+    "per_page": {
+     "anyOf": [
+      {
+       "minimum": 1,
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Results per page (default 25, max 200); with page above 1 pass next_per_page from the previous result.",
+     "title": "Per Page"
+    },
+    "phone_number": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Only calls from or to this number, with country code, e.g. 15551234567 (a leading + is accepted).",
+     "title": "Phone Number"
+    },
+    "view": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "\"Simple\" or \"Detailed\".",
+     "title": "View"
+    }
+   },
+   "title": "ringcentral_list_user_call_logArguments",
+   "type": "object"
+  }
+ }
+}

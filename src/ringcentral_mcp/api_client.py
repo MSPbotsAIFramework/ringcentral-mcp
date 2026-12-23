@@ -1,5 +1,6 @@
 import asyncio
 import base64
+import json
 import logging
 import math
 import re
@@ -8,7 +9,7 @@ from asyncio import timeout
 from dataclasses import dataclass
 from http.cookiejar import CookieJar, DefaultCookiePolicy
 from typing import Any
-from urllib.parse import urlparse
+from urllib.parse import unquote, urlparse
 
 import httpx
 
@@ -123,14 +124,52 @@ def _classify(status_code: int) -> tuple[str, bool]:
 
 
 class RingCentralError(Exception):
-    def __init__(self, status_code: int, message: str):
+    """``write`` marks a failed change: it is never reported as retryable (except a 429)."""
+
+    def __init__(
+        self, status_code: int, message: str, *, write: bool = False, refused: bool | None = None
+    ):
         self.status_code = status_code
         self.message = message
+        self.write = write
+        # True when RingCentral is known not to have changed anything (a refusal, or never sent)
+        self.refused = refused
         super().__init__(f"RingCentral API error {status_code}: {message}")
 
+    @property
+    def retryable(self) -> bool:
+        return _classify(self.status_code)[1] and (not self.write or self.status_code == 429)
+
     def to_envelope(self) -> str:
-        code, retryable = _classify(self.status_code)
-        return error_envelope(code, self.message, retryable)
+        code, _ = _classify(self.status_code)
+        if self.write and self.refused is False:
+            code = "upstream_error"  # outcome unknown: not a bad-input error
+        return error_envelope(code, self.message, self.retryable)
+
+
+# Path segments that are secrets themselves (a meeting PIN looks a bridge up): never logged or echoed.
+_SECRET_SEGMENT = re.compile(r"(/bridges/pin/(?:pstn|web)/)([^/?#]+)")
+# Binary media the generated tools describe (type and size) instead of returning.
+_MEDIA_PATH = re.compile(
+    r"/(recording/[^/]+/content|greeting/[^/]+/content|ivr-prompts/[^/]+/content"
+    r"|message-store/[^/]+/content/[^/]+|profile-image(/[^/]+)?)$"
+)
+# A change that failed this way never reached RingCentral; any other failure without an answer may have.
+_NOT_SENT = (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout)
+
+
+def _mask(path: str) -> str:
+    """The path with secret segments replaced by ***, for logs and messages."""
+    return _SECRET_SEGMENT.sub(r"\1***", path)
+
+
+def _scrub(text: str, path: str) -> str:
+    """Remove the secret segments of ``path`` (raw and decoded) from a text taken from an answer."""
+    for m in _SECRET_SEGMENT.finditer(path):
+        for raw in {m.group(2), unquote(m.group(2))}:
+            if raw:
+                text = text.replace(raw, "***")
+    return text
 
 
 UNEXPECTED_MESSAGE = (
@@ -319,13 +358,175 @@ class RingCentralClient:
         total = paging.get("totalElements")
         return Page(records, number, size, total if isinstance(total, int) else None, more)
 
-    async def _call(self, path: str, params: dict | None, media: bool) -> Any:
+    async def request(
+        self,
+        method: str,
+        path: str,
+        *,
+        params: dict | None = None,
+        json_body: Any = None,
+        form_body: dict | None = None,
+        multipart_body: dict | None = None,
+        content: Any = None,
+        content_type: str | None = None,
+        headers: dict[str, str] | None = None,
+        side_effect: bool = False,
+        strict_write: bool = False,
+        read_only: bool = False,
+        **_unused: Any,
+    ) -> Any:
+        """Call used by the spec-generated tools.
+
+        A read (GET, or a POST that only queries) is retried like the hand-written tools. A change
+        (``strict_write`` or ``side_effect``) is sent once, redirects are not followed, and its
+        outcome is worded as it is known.
+        """
+        method = method.upper()
+        # "~" is RingCentral's name for the authorized account / extension.
+        path = path.replace("{accountId}", "~").replace("{extensionId}", "~")
+        path = path.replace("%2C", ",")  # several IDs in one segment are separated by commas
+        body = self._body_kwargs(json_body, form_body, multipart_body, content, content_type)
+        if not (strict_write or side_effect):
+            media = method == "GET" and bool(_MEDIA_PATH.search(path))
+            return await self._call(
+                path, params, media, method=method, body=body, extra=headers, detail=True
+            )
+        return await self._write(method, path, params, body, headers)
+
+    @staticmethod
+    def _body_kwargs(json_body, form_body, multipart_body, content, content_type) -> dict:
+        if form_body is not None:
+            return {
+                "data": {k: v if isinstance(v, str) else json.dumps(v) for k, v in form_body.items()}
+            }
+        if multipart_body is not None:
+            # Every field is a part; arrays repeat the part; file objects carry filename + content.
+            parts: list[tuple[str, tuple]] = []
+            for key, val in multipart_body.items():
+                for item in val if isinstance(val, list) else [val]:
+                    if isinstance(item, dict) and "filename" in item and (
+                        "content" in item or "content_base64" in item
+                    ):
+                        raw = (
+                            base64.b64decode(item["content_base64"])
+                            if "content_base64" in item
+                            else str(item["content"]).encode()
+                        )
+                        kind = item.get("content_type") or "application/octet-stream"
+                        parts.append((key, (item["filename"], raw, kind)))
+                    else:
+                        parts.append((key, (None, item if isinstance(item, str) else json.dumps(item))))
+            return {"files": parts}
+        if content is not None:
+            text = content if isinstance(content, (bytes, str)) else json.dumps(content)
+            return {"content": text, "_content_type": content_type or "text/plain"}
+        if json_body is not None:
+            return {"json": json_body}
+        return {}
+
+    async def _write_token(self) -> tuple[str, str, str | None]:
+        """(token, API base, cache key). Nothing is sent to change anything yet: a failure here is a refusal."""
+        try:
+            if self._access_token:
+                return self._access_token, resolve_server(self._server)[0], None
+            key = token_cache.cache_key(self._client_id, self._client_secret, self._jwt, BASE_URL)
+            return token_cache.cached(key) or await self._sign_in(key), BASE_URL, key
+        except RingCentralError as e:
+            raise RingCentralError(
+                e.status_code, f"Not carried out: {e.message}", write=True, refused=True
+            ) from None
+
+    async def _write(
+        self, method: str, path: str, params: dict | None, body: dict, headers: dict | None
+    ) -> Any:
+        token, base, key = await self._write_token()
+        shown = _mask(path)
+        send_headers = {**(headers or {}), "Authorization": f"Bearer {token}"}
+        body = dict(body)
+        if "_content_type" in body:
+            send_headers["Content-Type"] = body.pop("_content_type")
+        t0 = time.monotonic()
+        status = 0
+        try:
+            try:
+                async with timeout(_REQUEST_SECONDS):
+                    resp = await _get_http_client().request(
+                        method,
+                        f"{base}{path}",
+                        headers=send_headers,
+                        params=self._clean_params(params),
+                        follow_redirects=False,
+                        **body,
+                    )
+            except (httpx.RequestError, TimeoutError) as e:
+                if isinstance(e, _NOT_SENT):
+                    raise RingCentralError(
+                        0,
+                        "Could not connect to RingCentral. The request was not sent.",
+                        write=True,
+                        refused=True,
+                    ) from None
+                raise _unknown(0) from None
+            status = resp.status_code
+            if status == 429:
+                raise RingCentralError(
+                    429,
+                    "Not carried out: RingCentral is rate limiting (HTTP 429). Nothing was changed. "
+                    + _wait_hint(resp),
+                    write=True,
+                    refused=True,
+                )
+            if status == 401:
+                if key:
+                    token_cache.discard(key, token)
+                raise RingCentralError(
+                    401,
+                    (RECONNECT_MESSAGE if self._access_token else TOKEN_REFUSED_MESSAGE)
+                    + " Nothing was changed.",
+                    write=True,
+                    refused=True,
+                )
+            if status >= 500 or status in (408,) or status < 200 or 300 <= status < 400:
+                raise _unknown(status)
+            if status >= 400:
+                raise RingCentralError(
+                    status, _scrub(_vendor_text(resp), path), write=True, refused=True
+                )
+            if status == 204:
+                return {"no_content": True}
+            if not resp.content:
+                raise _unknown(status)  # an empty answer confirms nothing
+            try:
+                return resp.json()
+            except ValueError:
+                raise _unknown(status) from None
+        finally:
+            logger.info(
+                "ringcentral_api method=%s path=%s status=%s ms=%d",
+                method,
+                shown,
+                status,
+                (time.monotonic() - t0) * 1000,
+            )
+
+    async def _call(
+        self,
+        path: str,
+        params: dict | None,
+        media: bool,
+        *,
+        method: str = "GET",
+        body: dict | None = None,
+        extra: dict | None = None,
+        detail: bool = False,
+    ) -> Any:
         started = time.monotonic()
+        send = dict(method=method, body=body, extra=extra, detail=detail)
         if self._access_token:
             api_base, media_base = resolve_server(self._server)
             url = f"{media_base if media else api_base}{path}"
             try:
-                return await self._read(self._access_token, url, params, media, started)
+                return await self._read(self._access_token, url, params, media, started, **send)
             except RingCentralError as e:
                 if e.status_code == 401:
                     raise RingCentralError(401, RECONNECT_MESSAGE) from None
@@ -336,7 +537,7 @@ class RingCentralClient:
         token = token_cache.cached(key)
         if token:
             try:
-                return await self._read(token, url, params, media, started)
+                return await self._read(token, url, params, media, started, **send)
             except RingCentralError as e:
                 if e.status_code != 401:
                     raise
@@ -346,7 +547,7 @@ class RingCentralClient:
                 raise RingCentralError(0, "RingCentral answered too slowly. Try again.")
         token = token_cache.cached(key) or await self._sign_in(key)
         try:
-            return await self._read(token, url, params, media, started)
+            return await self._read(token, url, params, media, started, **send)
         except RingCentralError as e:
             if e.status_code == 401:
                 token_cache.discard(key, token)
@@ -361,11 +562,22 @@ class RingCentralClient:
             raise RingCentralError(e.status_code, e.message) from None
 
     async def _read(
-        self, token: str, url: str, params: dict | None, media: bool, started: float
+        self,
+        token: str,
+        url: str,
+        params: dict | None,
+        media: bool,
+        started: float,
+        *,
+        method: str = "GET",
+        body: dict | None = None,
+        extra: dict | None = None,
+        detail: bool = False,
     ) -> Any:
-        """GET with retries. ``started`` is when the whole tool call began."""
-        headers = {"Authorization": f"Bearer {token}"}
+        """GET (or a POST that only queries) with retries. ``started`` is when the whole call began."""
+        headers = {**(extra or {}), "Authorization": f"Bearer {token}"}
         path = urlparse(url).path
+        shown = _mask(path)
         attempt = 0
         rate_limited = False
         while True:
@@ -375,7 +587,9 @@ class RingCentralClient:
             error: RingCentralError | None = None
             try:
                 async with timeout(_REQUEST_SECONDS):
-                    resp, result = await self._send(url, headers, self._clean_params(params), media)
+                    resp, result = await self._send(
+                        url, headers, self._clean_params(params), media, method, body
+                    )
                 status = resp.status_code
             except (httpx.TimeoutException, TimeoutError):
                 status, error = 0, RingCentralError(0, "RingCentral did not answer in time.")
@@ -386,7 +600,7 @@ class RingCentralClient:
             # No query string: filters can be phone numbers or email addresses.
             logger.info(
                 "ringcentral_api path=%s status=%s ms=%d attempt=%d",
-                path,
+                shown,
                 status,
                 (time.monotonic() - t0) * 1000,
                 attempt,
@@ -404,21 +618,32 @@ class RingCentralClient:
                 raise error
             assert resp is not None
             if resp.status_code >= 400:
-                raise RingCentralError(resp.status_code, _error_message(resp))
+                text = _error_message(resp)
+                if detail and resp.status_code in (400, 404, 409, 422):
+                    text += _vendor_reason(resp, path)
+                raise RingCentralError(resp.status_code, text)
             if resp.status_code != 200:  # redirects, 204, 304: no data
                 raise RingCentralError(502, UNEXPECTED_MESSAGE.format(status=resp.status_code))
             return result if media else _parse_body(resp)
 
     async def _send(
-        self, url: str, headers: dict, params: dict, media: bool
+        self,
+        url: str,
+        headers: dict,
+        params: dict,
+        media: bool,
+        method: str = "GET",
+        body: dict | None = None,
     ) -> tuple[httpx.Response, dict | None]:
         client = _get_http_client()
         if not media:
             resp = await client.request(
-                "GET", url, headers=headers, params=params, follow_redirects=False
+                method, url, headers=headers, params=params, follow_redirects=False, **(body or {})
             )
             return resp, None
-        async with client.stream("GET", url, headers=headers, follow_redirects=False) as resp:
+        async with client.stream(
+            "GET", url, headers=headers, params=params, follow_redirects=False
+        ) as resp:
             if resp.status_code != 200:
                 await resp.aread()
                 return resp, None
@@ -503,3 +728,56 @@ def _error_message(resp: httpx.Response) -> str:
     if status == 404:
         return "RingCentral did not find this (HTTP 404). Check the ID."
     return f"RingCentral refused the request (HTTP {status}). Do not retry it unchanged."
+
+
+def _unknown(status: int) -> RingCentralError:
+    what = f"RingCentral answered HTTP {status}" if status else "RingCentral did not answer"
+    return RingCentralError(
+        status,
+        f"Result unknown: {what}. The change may already have been carried out. "
+        "Check in RingCentral first; do not run it again before that.",
+        write=True,
+        refused=False,
+    )
+
+
+def _reason_of(detail: Any) -> str:
+    """RingCentral's own reason out of its error shapes (REST, team messaging, SCIM, OAuth)."""
+    if isinstance(detail, str):
+        return detail
+    if not isinstance(detail, dict):
+        return ""
+    err = detail.get("error")
+    if isinstance(err, dict):
+        detail = {**detail, **err}
+    elif isinstance(err, str) and not detail.get("message"):
+        detail = {**detail, "message": detail.get("error_description") or err}
+    parts = [str(detail[k]) for k in ("errorCode", "code") if isinstance(detail.get(k), (str, int))][:1]
+    msg = detail.get("message") or detail.get("detail") or detail.get("error_description")
+    if msg:
+        parts.append(str(msg))
+    errors = detail.get("errors") or detail.get("parameters")
+    if isinstance(errors, list):
+        parts += [
+            str(x.get("message") or x.get("description") or x.get("errorCode") or "")
+            for x in errors[:5]
+            if isinstance(x, dict)
+        ]
+    return ": ".join(p for p in parts if p)
+
+
+def _vendor_text(resp: httpx.Response) -> str:
+    """The reason RingCentral gave for refusing a change (at most 500 characters)."""
+    try:
+        reason = _reason_of(resp.json())
+    except ValueError:
+        reason = (resp.text or "").strip()[:300]
+    return (reason.strip() or f"RingCentral refused the request (HTTP {resp.status_code}).")[:500]
+
+
+def _vendor_reason(resp: httpx.Response, path: str) -> str:
+    try:
+        reason = _scrub(_reason_of(resp.json()).strip(), path)
+    except ValueError:
+        return ""
+    return f" RingCentral says: {reason[:300]}" if reason else ""

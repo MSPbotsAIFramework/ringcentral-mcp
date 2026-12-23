@@ -36,6 +36,23 @@ _gateway_token_var: contextvars.ContextVar[tuple[str, str | None] | None] = cont
 )
 
 
+OLD_TOOLS = (
+    "ringcentral_get_account_info",
+    "ringcentral_list_extensions",
+    "ringcentral_get_extension",
+    "ringcentral_list_phone_numbers",
+    "ringcentral_get_presence",
+    "ringcentral_list_queues",
+    "ringcentral_list_queue_members",
+    "ringcentral_list_internal_contacts",
+    "ringcentral_list_external_contacts",
+    "ringcentral_list_company_call_log",
+    "ringcentral_list_user_call_log",
+    "ringcentral_get_call_recording",
+    "ringcentral_download_call_recording",
+)
+
+
 def get_client_from_context(settings: Settings) -> RingCentralClient | None:
     """Resolve the active RingCentralClient for the current request context."""
     token = _gateway_token_var.get()
@@ -113,7 +130,7 @@ class GatewayTokenMiddleware:
             _gateway_creds_var.reset(ctx_token)
 
 
-def create_mcp_server(settings: Settings) -> FastMCP:
+def create_mcp_server(settings: Settings, check_grant=None) -> FastMCP:
     """Build the FastMCP server instance and register all RingCentral tools."""
     # DNS-rebinding protection is a browser-oriented safeguard that rejects
     # non-localhost Host headers with 421. Disable it so the server works
@@ -156,5 +173,17 @@ def create_mcp_server(settings: Settings) -> FastMCP:
     from .tools import telephony
 
     telephony.register(mcp, client_factory)
+
+    # Spec-generated tools: all switched off unless the request carries the explicit-tools header.
+    from .tools import generated, generated_guard, generated_shape
+
+    generated.register(
+        mcp,
+        client_factory,
+        check_grant=check_grant,
+        existing=OLD_TOOLS,
+        shape=generated_shape.shape,
+        guard=generated_guard.guard,
+    )
 
     return mcp
