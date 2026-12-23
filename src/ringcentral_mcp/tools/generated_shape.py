@@ -98,7 +98,8 @@ def shape(op: dict, kw: dict, data: Any) -> str | None:
     secret = op["name"] in G.SECRET_TOOLS
     nxt, restart, size = _plan(op, kw, data)
     notes = []
-    sync = _find(data, "syncToken") if "sync_token" in names or "sync_type" in names else None
+    more_pages = bool(_find(data, "nextPageId"))  # finish the pages of this sync before using its token
+    sync = _find(data, "syncToken") if ("sync_token" in names or "sync_type" in names) and not more_pages else None
     if sync:
         notes.append(f"For the next incremental sync repeat the call with sync_type=ISync and sync_token={sync}.")
     if secret:  # the secret is the point: nothing withheld, no per-string cap (as in the generic secret path)

@@ -437,7 +437,7 @@ def test_change_tools_say_what_they_do_and_if_undoable():
     for o in OPS:
         if o["cls"] in ("write", "high_risk"):
             assert G.EFFECTS.get(o["name"]), o["name"]
-    assert "cannot be undone" in G.EFFECTS["ringcentral_delete_site"]
+    assert "not undoable through this API" in G.EFFECTS["ringcentral_delete_site"]
 
 
 # ---- filters on withheld fields ----
@@ -597,7 +597,7 @@ def test_directory_search_and_scim_hints():
 def test_sync_address_book_next_page_id():
     op = BY["ringcentral_sync_address_book"]
     out = json.loads(generated_shape.shape(op, {"sync_type": "FSync"}, {"records": [{"id": "1"}], "nextPageId": 2, "syncInfo": {"syncToken": "S1"}}))
-    assert "page_id=2" in out["paging_note"] and "sync_token=S1" in out["paging_note"]
+    assert "page_id=2" in out["paging_note"] and "sync_token" not in out["paging_note"]
 
 
 def test_cut_page_after_page_one_says_to_restart_with_the_smaller_size():
@@ -637,7 +637,7 @@ def test_effects_are_specific():
     assert "member" in e["ringcentral_add_glip_team_members_new"] and "member" in e["ringcentral_remove_glip_team_members_new"]
     assert "notified" in e["ringcentral_create_glip_post_new"] and "notification cannot be recalled" in e["ringcentral_create_glip_post_new"]
     assert "opted out" in e["ringcentral_add_a2_psmsopt_outs"] or any("opted out" in v for v in e.values())
-    assert "Switches a state" in e["ringcentral_hold_call_party"]
+    assert "on hold" in e["ringcentral_hold_call_party"] and "Switches a state" not in json.dumps(e)
 
 
 def test_summaries_are_not_cut_mid_sentence():
@@ -653,3 +653,91 @@ def test_summaries_are_not_cut_mid_sentence():
 def test_server_instructions_no_longer_say_all_tools_are_read_only():
     mcp = create_mcp_server(Settings())
     assert "All tools are read-only" not in mcp.instructions and "explicitly granted" in mcp.instructions
+
+
+# ---- second review round ----
+
+def test_video_meeting_history_with_recording_links_is_secret():
+    for path in ("/rcvideo/v1/history/meetings", "/rcvideo/v1/history/meetings/{meetingId}"):
+        o = next(o for o in OPS if o["path"] == path and o["method"] == "GET")
+        assert o["name"] in G.SECRET_TOOLS and o["cls"] == "restricted_read"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("text", ["joinUri:abc", "hostCode=123", "participantCode = 5", "contentUri contains x", "sipInfo eq 1", "name='x' AND hostJoinUri~'y'"])
+async def test_search_strings_naming_the_new_withheld_fields_are_refused(text):
+    op = BY["ringcentral_search_directory_entries"]
+    assert await _guard.guard(op, {"body": {"searchString": text}}, None) is not None
+
+
+@pytest.mark.asyncio
+async def test_harmless_search_strings_still_pass():
+    op = BY["ringcentral_search_directory_entries"]
+    assert await _guard.guard(op, {"body": {"searchString": "Smith, Joan"}}, None) is None
+
+
+def test_base64_forms():
+    import base64 as b
+
+    raw = bytes(range(256)) * 3
+    std = b.b64encode(raw).decode()
+    wrapped = "\r\n".join(std[i:i + 76] for i in range(0, len(std), 76))
+    urlsafe = b.urlsafe_b64encode(raw).decode().rstrip("=")
+    for v in (std, wrapped, urlsafe, wrapped + "\n"):
+        assert api_client._decode_base64(v) == raw
+    for bad in ("@@@", "abc$", 12, None, ["a"]):
+        with pytest.raises(ValueError):
+            api_client._decode_base64(bad)
+
+
+@pytest.mark.asyncio
+async def test_non_string_base64_is_refused_locally(monkeypatch):
+    seen = _serve(monkeypatch, (200, b'{"id":"1"}'))
+    out = await _call("ringcentral_create_fax_message", {"body": {"to": ["+1"], "attachment": {"filename": "a", "content_base64": 12}}})
+    assert not seen and out["error"]["code"] == "invalid_argument" and "Nothing was sent" in out["error"]["message"]
+
+
+def test_meaningful():
+    for v in (None, {}, [], {"a": None}, {"a": [], "b": {"c": ""}}, ""):
+        assert not api_client._meaningful(v)
+    for v in ({"a": 1}, [0], {"a": {"b": False}}, {"password": "x"}):
+        assert api_client._meaningful(v)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("body", [b'{"a":null}', b"[]"])
+async def test_change_answer_without_content_is_unknown(monkeypatch, body):
+    _serve(monkeypatch, (200, body))
+    out = await _call("ringcentral_create_site", {"body": {"name": "n"}})
+    assert UNKNOWN in out["error"]["message"] and out["error"]["retryable"] is False
+
+
+@pytest.mark.asyncio
+async def test_change_answer_whose_content_is_all_withheld_is_still_a_success(monkeypatch):
+    _serve(monkeypatch, (200, b'{"password":"x"}'))
+    out = await _call("ringcentral_create_site", {"body": {"name": "n"}})
+    assert "error" not in out
+
+
+def test_sync_token_note_waits_for_the_last_page():
+    op = BY["ringcentral_sync_address_book"]
+    more = json.loads(generated_shape.shape(op, {"sync_type": "FSync"}, {"records": [{"id": "1"}], "nextPageId": 2, "syncInfo": {"syncToken": "S1"}}))
+    assert "page_id=2" in more["paging_note"] and "sync_token" not in more["paging_note"]
+    last = json.loads(generated_shape.shape(op, {"sync_type": "FSync"}, {"records": [{"id": "1"}], "syncInfo": {"syncToken": "S1"}}))
+    assert "sync_token=S1" in last["paging_note"]
+
+
+def test_effects_second_round():
+    e = G.EFFECTS
+    assert "Replaces the whole favorites list" in e["ringcentral_update_favorite_contact_list"]
+    assert "Swaps" in e["ringcentral_replace_phone_number_v2"]
+    assert "no message is changed" in e["ringcentral_create_message_store_report"]
+    assert "delete bridge" in e["ringcentral_create_bridge"]
+    assert "Replaces the event filters" in e["ringcentral_rcw_n11s_update_subscription"]
+    assert "delete webinar" in e["ringcentral_rcw_config_create_webinar"].lower() or "matching delete tool" in e["ringcentral_rcw_config_create_webinar"]
+    ai = [n for n in e if n.startswith("ringcentral_cai_") and "/async/" in BY[n]["path"]]
+    assert ai and all("asynchronous AI job" in e[n] and "no call to cancel" in e[n].lower() for n in ai)
+    assert "Pauses or resumes" in e["ringcentral_pause_resume_call_recording"]
+    assert "Joins this live call" in e["ringcentral_bridge_call_party"]
+    assert "Marks the task completed" in e["ringcentral_complete_task_new"]
+    assert "hold" not in e["ringcentral_complete_task_new"]

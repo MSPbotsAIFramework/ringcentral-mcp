@@ -416,7 +416,7 @@ class RingCentralClient:
                         "content" in item or "content_base64" in item
                     ):
                         raw = (
-                            base64.b64decode(item["content_base64"], validate=True)
+                            _decode_base64(item["content_base64"])
                             if "content_base64" in item
                             else str(item["content"]).encode()
                         )
@@ -508,7 +508,7 @@ class RingCentralClient:
                 data = resp.json()
             except ValueError:
                 raise _unknown(status) from None
-            if data is None or data == {}:  # a null or empty object confirms nothing
+            if not _meaningful(data):  # null, {}, [] or only empty values confirm nothing
                 raise _unknown(status)
             return data
         finally:
@@ -739,6 +739,23 @@ def _error_message(resp: httpx.Response) -> str:
     if status == 404:
         return "RingCentral did not find this (HTTP 404). Check the ID."
     return f"RingCentral refused the request (HTTP {status}). Do not retry it unchanged."
+
+
+def _decode_base64(value: Any) -> bytes:
+    """Standard or URL-safe base64, with or without padding or line breaks; anything else is refused (ValueError)."""
+    if not isinstance(value, str):
+        raise ValueError("content_base64 must be a string")
+    text = re.sub(r"\s+", "", value).replace("-", "+").replace("_", "/")
+    return base64.b64decode(text + "=" * (-len(text) % 4), validate=True)
+
+
+def _meaningful(data: Any) -> bool:
+    """True when the answer holds at least one value that is not null, empty text, [] or {}."""
+    if isinstance(data, dict):
+        return any(_meaningful(v) for v in data.values())
+    if isinstance(data, list):
+        return any(_meaningful(v) for v in data)
+    return data is not None and data != ""
 
 
 def _unknown(status: int) -> RingCentralError:

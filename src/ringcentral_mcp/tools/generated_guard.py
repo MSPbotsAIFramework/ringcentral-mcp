@@ -28,7 +28,10 @@ def _hit(s: str) -> bool:
 def _text_hit(s: str) -> bool:
     n = _ZERO.sub("", unicodedata.normalize("NFKC", s))
     words = "|".join(sorted({re.escape(w) for w in G.DROP_FIELDS} | {"psk", "pin", "otp", "jwt", "cookie", "bearer", "authorization", "private_key", "api_key", "apikey", "recovery_key"}))
-    return bool(re.search(_REF.pattern % words, n, re.I)) or any(_hit(t) for t in re.findall(r"[A-Za-z0-9_.\-]+(?=\s*(?:asc|desc)\b)", n, re.I))
+    named = re.findall(r"([A-Za-z0-9_.\-]+)\s*(?::|!=|=|~|<|>|\b(?:contains|like|eq|ne|in|starts|ends|exists|is)\b)", n, re.I)
+    return (bool(re.search(_REF.pattern % words, n, re.I))
+            or any(_hit(t) for t in re.findall(r"[A-Za-z0-9_.\-]+(?=\s*(?:asc|desc)\b)", n, re.I))
+            or any(_hit(t) for t in named))
 
 
 def _bad(o: Any, field_ctx: bool = False, text_ctx: bool = False) -> bool:
