@@ -385,7 +385,15 @@ class RingCentralClient:
         # "~" is RingCentral's name for the authorized account / extension.
         path = path.replace("{accountId}", "~").replace("{extensionId}", "~")
         path = path.replace("%2C", ",")  # several IDs in one segment are separated by commas
-        body = self._body_kwargs(json_body, form_body, multipart_body, content, content_type)
+        try:
+            body = self._body_kwargs(json_body, form_body, multipart_body, content, content_type)
+        except ValueError:  # base64 that cannot be decoded: nothing was sent
+            raise RingCentralError(
+                400,
+                "A file part's content_base64 is not valid base64. Nothing was sent.",
+                write=True,
+                refused=True,
+            ) from None
         if not (strict_write or side_effect):
             media = method == "GET" and bool(_MEDIA_PATH.search(path))
             return await self._call(
@@ -408,7 +416,7 @@ class RingCentralClient:
                         "content" in item or "content_base64" in item
                     ):
                         raw = (
-                            base64.b64decode(item["content_base64"])
+                            base64.b64decode(item["content_base64"], validate=True)
                             if "content_base64" in item
                             else str(item["content"]).encode()
                         )
@@ -497,9 +505,12 @@ class RingCentralClient:
             if not resp.content:
                 raise _unknown(status)  # an empty answer confirms nothing
             try:
-                return resp.json()
+                data = resp.json()
             except ValueError:
                 raise _unknown(status) from None
+            if data is None or data == {}:  # a null or empty object confirms nothing
+                raise _unknown(status)
+            return data
         finally:
             logger.info(
                 "ringcentral_api method=%s path=%s status=%s ms=%d",

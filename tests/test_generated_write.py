@@ -241,7 +241,7 @@ async def test_read_error_carries_the_vendor_reason_for_bad_requests(monkeypatch
 
 @pytest.mark.asyncio
 async def test_no_cookie_is_kept_between_calls(monkeypatch):
-    seen = _serve(monkeypatch, (200, b"{}", {"set-cookie": "s=1; Path=/"}))
+    seen = _serve(monkeypatch, (200, b'{"id":"1"}', {"set-cookie": "s=1; Path=/"}))
     await _client().request("POST", "/x", json_body={}, strict_write=True)
     await _client().request("POST", "/x", json_body={}, strict_write=True)
     assert "cookie" not in seen[1].headers
@@ -375,7 +375,7 @@ def test_cut_page_tells_how_to_continue():
     op = BY["ringcentral_list_company_answering_rules"]
     data = {"records": [{"id": str(i)} for i in range(80)], "paging": {"page": 1, "totalPages": 3}}
     out = json.loads(generated_shape.shape(op, {"page": 1}, data))
-    assert "smaller page size" in out["paging_note"] and "page=2" in out["paging_note"]
+    assert "smaller per_page" in out["paging_note"] and "start again from page=1" in out["paging_note"]
 
 
 def test_sync_token_is_passed_on_in_the_note():
@@ -525,3 +525,131 @@ async def test_write_with_failed_sign_in_was_not_carried_out(monkeypatch):
         await client.request("POST", "/restapi/v1.0/account/~/sites", json_body={}, strict_write=True)
     assert len(seen) == 1 and e.value.refused is True and e.value.message.startswith("Not carried out") and "csecret" not in e.value.message
     assert e.value.retryable is False
+
+
+# ---- review fixes ----
+
+@pytest.mark.asyncio
+async def test_join_codes_links_and_sip_credentials_are_withheld_from_ordinary_tools(monkeypatch):
+    payload = {"id": "1", "name": "ok", "hostCode": "111", "participantCode": "222", "phoneParticipantCode": "333",
+               "hostJoinUri": "https://h", "joinUri": "https://j", "attendeeJoinUri": "https://a", "cancellationUri": "https://c",
+               "recordingSharedUri": "https://s", "mediaLink": "https://m", "contentUri": "https://x", "downloadUri": "https://d",
+               "joinQuery": "pw-hash", "sipInfo": [{"userName": "sipuser", "transport": "UDP"}], "chatUrl": "https://chat",
+               "recording": {"id": "9", "contentUri": "https://x/content"}, "keep": 1}
+    _serve(monkeypatch, (200, json.dumps(payload).encode()))
+    out = await _call("ringcentral_rcw_config_get_session", {"webinar_id": "1", "session_id": "2"}) if False else None
+    op = next(o for o in OPS if o["cls"] == "read" and o["name"] not in G.SECRET_TOOLS and not [p for p in o["params"] if p["req"] and p["py"] != "account_id"] and not o["body"])
+    out = await _call(op["name"], {})
+    assert out == {"id": "1", "name": "ok", "recording": {"id": "9"}, "keep": 1}
+    assert "sipuser" not in json.dumps(out)
+
+
+def test_guard_blocks_the_new_withheld_names_as_filters():
+    import asyncio
+
+    op = {"cls": "read", "name": "x", "params": [], "body": {}}
+    for body in ({"sort": [{"by": "hostCode"}]}, {"fields": ["joinUri"]}, {"orderBy": "participantCode"}, {"filter": "contentUri eq 'x'"}):
+        assert asyncio.run(_guard.guard(op, {"body": body}, None)) is not None, body
+    assert asyncio.run(_guard.guard(op, {"body": {"sort": [{"by": "name"}]}}, None)) is None
+
+
+def test_recording_link_tools_are_secret_tools():
+    for o in OPS:
+        if o["path"].startswith("/rcvideo/v1/account/") and o["path"].endswith("/recordings"):
+            assert o["name"] in G.SECRET_TOOLS
+
+
+@pytest.mark.asyncio
+async def test_paged_secret_answer_is_not_cut_at_600_characters(monkeypatch):
+    long = "k" * 2000
+    op = next(o for o in OPS if o["name"] in G.SECRET_TOOLS and o["method"] == "GET" and any(p["py"] == "page_token" for p in o["params"]))
+    text = generated_shape.shape(op, {"page_token": "x"}, {"records": [{"password": long}], "paging": {"nextPageToken": "NEXT"}})
+    assert text and long in text and "page_token=NEXT" in text
+
+
+def _paged(name):
+    return BY[name]
+
+
+def test_post_body_page_style_hint():
+    op = BY["ringcentral_audit_trail_search"]
+    data = {"records": [{"id": "1"}], "paging": {"page": 1, "perPage": 10, "total": 25, "totalFound": 25}}
+    out = json.loads(generated_shape.shape(op, {"body": {"page": 1, "perPage": 10}}, data))
+    assert "page=2 in the body" in out["paging_note"] and "perPage" in out["paging_note"]
+    last = {"records": [{"id": "1"}], "paging": {"page": 3, "perPage": 10, "totalFound": 25}}
+    assert generated_shape.shape(op, {"body": {"page": 3, "perPage": 10}}, last) is None
+
+
+def test_directory_search_and_scim_hints():
+    op = BY["ringcentral_search_directory_entries"]
+    data = {"records": [{"id": "1"}], "paging": {"page": 2, "perPage": 5, "totalPages": 4}}
+    assert "page=3 in the body" in json.loads(generated_shape.shape(op, {"body": {"page": 2, "perPage": 5}}, data))["paging_note"]
+    scim = BY["ringcentral_scim_search_via_get2"]
+    d = {"totalResults": 12, "startIndex": 1, "itemsPerPage": 5, "Resources": [{"id": str(i)} for i in range(5)]}
+    assert "start_index=6" in json.loads(generated_shape.shape(scim, {"count": 5}, d))["paging_note"]
+    post = BY["ringcentral_scim_search_via_post2"]
+    d["startIndex"] = 11
+    assert generated_shape.shape(post, {"body": {"startIndex": 11, "count": 5}}, {**d, "Resources": d["Resources"][:2]}) is None
+    d["startIndex"] = 1
+    assert "startIndex=6 in the body" in json.loads(generated_shape.shape(post, {"body": {"startIndex": 1, "count": 5}}, d))["paging_note"]
+
+
+def test_sync_address_book_next_page_id():
+    op = BY["ringcentral_sync_address_book"]
+    out = json.loads(generated_shape.shape(op, {"sync_type": "FSync"}, {"records": [{"id": "1"}], "nextPageId": 2, "syncInfo": {"syncToken": "S1"}}))
+    assert "page_id=2" in out["paging_note"] and "sync_token=S1" in out["paging_note"]
+
+
+def test_cut_page_after_page_one_says_to_restart_with_the_smaller_size():
+    op = BY["ringcentral_audit_trail_search"]
+    data = {"records": [{"id": str(i)} for i in range(80)], "paging": {"page": 3, "perPage": 80, "totalFound": 500}}
+    note = json.loads(generated_shape.shape(op, {"body": {"page": 3, "perPage": 80}}, data))["paging_note"]
+    assert "start again from page=1 in the body" in note and "smaller perPage" in note
+
+
+@pytest.mark.asyncio
+async def test_invalid_base64_is_refused_locally_and_nothing_is_sent(monkeypatch):
+    seen = _serve(monkeypatch, (200, b'{"id":"1"}'))
+    out = await _call("ringcentral_create_fax_message", {"body": {"to": ["+1"], "attachment": {"filename": "a.pdf", "content_base64": "@@not base64@@"}}})
+    assert not seen and out["error"]["code"] == "invalid_argument" and "Nothing was sent" in out["error"]["message"]
+    assert out["error"]["retryable"] is False
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("body", [b"null", b"{}"])
+async def test_null_or_empty_object_200_on_a_change_is_unknown(monkeypatch, body):
+    seen = _serve(monkeypatch, (200, body))
+    out = await _call("ringcentral_create_site", {"body": {"name": "n"}})
+    assert len(seen) == 1 and out["error"]["retryable"] is False and UNKNOWN in out["error"]["message"]
+
+
+def test_validate_tools_are_reads_not_changes():
+    for o in OPS:
+        if "validate" in o["name"]:
+            assert o["cls"] in ("read", "restricted_read"), o["name"]
+
+
+def test_effects_are_specific():
+    e = G.EFFECTS
+    assert "purges it permanently" in e["ringcentral_delete_message"] and "Deleted" in e["ringcentral_delete_message"]
+    assert "Ends the live call" in e["ringcentral_delete_call_session"] and "No stored data" in e["ringcentral_delete_call_session"]
+    assert "RingOut" in e["ringcentral_delete_ring_out_call"]
+    assert "member" in e["ringcentral_add_glip_team_members_new"] and "member" in e["ringcentral_remove_glip_team_members_new"]
+    assert "notified" in e["ringcentral_create_glip_post_new"] and "notification cannot be recalled" in e["ringcentral_create_glip_post_new"]
+    assert "opted out" in e["ringcentral_add_a2_psmsopt_outs"] or any("opted out" in v for v in e.values())
+    assert "Switches a state" in e["ringcentral_hold_call_party"]
+
+
+def test_summaries_are_not_cut_mid_sentence():
+    for o in OPS:
+        s = o["summary"].split(" (")[0]
+        assert s.endswith(("…", ".", ")", "`", '"', "'", "!", "?", "*")) or s[-1].isalnum(), o["name"]
+        if s.endswith("…"):
+            assert not s[:-1].endswith(" "), o["name"]
+    assert "purge" in BY["ringcentral_delete_message"]["summary"]
+    assert "50" in BY["ringcentral_delete_message_by_filter"]["summary"]
+
+
+def test_server_instructions_no_longer_say_all_tools_are_read_only():
+    mcp = create_mcp_server(Settings())
+    assert "All tools are read-only" not in mcp.instructions and "explicitly granted" in mcp.instructions

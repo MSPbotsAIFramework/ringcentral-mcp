@@ -82,6 +82,10 @@ WRITE_KWARGS = dict(_hook("WRITE_KWARGS", {}))
 READ_POST_KWARGS = dict(_hook("READ_POST_KWARGS", {}))
 # optional: True when the client reports a real 204 as a non-empty answer, so an empty answer to a change confirms nothing
 EMPTY_WRITE_UNKNOWN = bool(_hook("EMPTY_WRITE_UNKNOWN", False))
+# optional: change tools whose vendor documents an empty 200/201/202 as success (name -> source of that statement); only these may be reported done on one
+EMPTY_200_OK = dict(_hook("EMPTY_200_OK", {}))
+# A client reports a real 204 to a change as NO_CONTENT (done). None or an empty dict means the vendor sent a 200/201/202 without a body.
+NO_CONTENT = {"no_content": True}
 # optional: tools that return a password / secret in plain text on purpose (name -> what they return). Their first sentence says so,
 # and only their own answer is left untouched: nothing is withheld and long strings are not cut. Every other tool still strips it.
 SECRET_TOOLS = dict(_hook("SECRET_TOOLS", {}))
@@ -543,6 +547,10 @@ def _build_fn(op, client_factory, check_grant, guard=None, shape=None):
             return error_envelope(code, msg, st == 429 or again, st)
         if is_write and op["name"] in ACK_ID and not (isinstance(data, dict) and data.get(ACK_KEY) not in (None, "")):
             return error_envelope("upstream_error", "The vendor answered without the id of the record. " + UNKNOWN, False)
+        if is_write and data == NO_CONTENT:  # a real 204: the change was carried out
+            return json.dumps({"ok": True})
+        if is_write and (data is None or data == {}) and op["name"] not in EMPTY_200_OK and (EMPTY_WRITE_UNKNOWN or data == {}):
+            return error_envelope("upstream_error", UNKNOWN, False)  # 200/201/202 without a body is no confirmation
         if data is None:
             if is_write:
                 if EMPTY_WRITE_UNKNOWN:  # an empty answer is no confirmation for this vendor

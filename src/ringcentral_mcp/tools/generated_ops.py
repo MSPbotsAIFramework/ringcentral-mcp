@@ -7,7 +7,8 @@ UNTESTED = True
 DROP_FIELDS = ('token', 'password', 'passcode', 'secret', 'secretkey', 'access_token', 'refresh_token', 'id_token', 'voicecalltoken', 'usertoken',
                'hostkey', 'encryptionkey', 'subscriberkey', 'verificationtoken', 'apikey', 'api_key', 'credentials', 'credential', 'pin', 'pincode')
 DROP_PATTERN = (r'pass(word|code|wd|phrase)|secret|(?<!page)(?<!sync)token|credential|private_?key|api_?key|'
-                r'(encryption|subscriber|signing|shared|host|license|access)_?key|^pin(_?code)?$|(^|_)otp$|psk|bearer|jwt|authorization_?id')
+                r'(encryption|subscriber|signing|shared|host|license|access)_?key|^pin(_?code)?$|(^|_)otp$|psk|bearer|jwt|authorization_?id|'
+                r'(host|participant)_?code|join_?(uri|url|query)|cancellation_?uri|shared_?uri|media_?link|content_?uri|download_?uri|chat_?url|sip_?info')
 # Sent with every changing call: the client sends it once, never retries it and words the outcome.
 WRITE_KWARGS = {'strict_write': True}
 # A read that uses POST (a query with a body) may be repeated like a GET.
@@ -39,6 +40,8 @@ SECRET_TOOLS = {'ringcentral_rcw_n11s_list_subscriptions': 'Returns the subscrip
  'ringcentral_get_bridge_by_web_pin': 'Returns the meeting bridge including its meeting password.',
  'ringcentral_get_bridge': 'Returns the meeting bridge including its meeting password.',
  'ringcentral_update_bridge': 'Returns the meeting bridge including its meeting password.',
+ 'ringcentral_get_account_recordings': 'Returns links to the recording media files.',
+ 'ringcentral_get_extension_recordings': 'Returns links to the recording media files.',
  'ringcentral_get_token': 'Returns OAuth access, refresh and ID tokens.',
  'ringcentral_read_device_sip_info': 'Returns SIP user name, authorization id and password of the device (they let anyone register it as '
                                      'that phone).',
@@ -97,8 +100,7 @@ EFFECTS = {'ringcentral_rcw_n11s_create_subscription': 'Creates or renews an eve
                                         'reversible; the previous values are not kept.',
  'ringcentral_delete_device_from_inventory': 'Deletes data in RingCentral. RingCentral has no undelete for it; it cannot be undone through '
                                              'this server.',
- 'ringcentral_send_welcome_email_v2': 'Starts a real call or sends a real message (cost, visible to the recipient); it cannot be recalled '
-                                      'or undone.',
+ 'ringcentral_send_welcome_email_v2': 'Sends an email to the user; the email cannot be recalled.',
  'ringcentral_delete_numbers_from_inventory_v2': 'Deletes data in RingCentral. RingCentral has no undelete for it; it cannot be undone '
                                                  'through this server.',
  'ringcentral_assign_phone_number_v2': 'Changes accounts, numbers, roles or live calls in RingCentral in a way that may not be reversible; '
@@ -111,8 +113,7 @@ EFFECTS = {'ringcentral_rcw_n11s_create_subscription': 'Creates or renews an eve
                                       'server.',
  'ringcentral_bulk_add_devices_v2': 'Changes accounts, numbers, roles or live calls in RingCentral in a way that may not be reversible; '
                                     'the previous values are not kept.',
- 'ringcentral_send_activation_email_v2': 'Starts a real call or sends a real message (cost, visible to the recipient); it cannot be '
-                                         'recalled or undone.',
+ 'ringcentral_send_activation_email_v2': 'Sends an email to the user; the email cannot be recalled.',
  'ringcentral_post_batch_provision_users': 'Changes accounts, numbers, roles or live calls in RingCentral in a way that may not be '
                                            'reversible; the previous values are not kept.',
  'ringcentral_bulk_delete_users_v2': 'Deletes data in RingCentral. RingCentral has no undelete for it; it cannot be undone through this '
@@ -139,24 +140,22 @@ EFFECTS = {'ringcentral_rcw_n11s_create_subscription': 'Creates or renews an eve
                                              'recalled or undone.',
  'ringcentral_create_conference_call_session': 'Starts a real call or sends a real message (cost, visible to the recipient); it cannot be '
                                                'recalled or undone.',
- 'ringcentral_delete_call_session': 'Deletes data in RingCentral. RingCentral has no undelete for it; it cannot be undone through this '
-                                    'server.',
- 'ringcentral_create_call_party_with_bring_in': 'Starts a real call or sends a real message (cost, visible to the recipient); it cannot be '
-                                                'recalled or undone.',
- 'ringcentral_delete_call_party': 'Deletes data in RingCentral. RingCentral has no undelete for it; it cannot be undone through this '
-                                  'server.',
+ 'ringcentral_delete_call_session': 'Ends the live call session for every party; the call cannot be resumed. No stored data is deleted.',
+ 'ringcentral_create_call_party_with_bring_in': 'Changes accounts, numbers, roles or live calls in RingCentral in a way that may not be '
+                                                'reversible; the previous values are not kept.',
+ 'ringcentral_delete_call_party': 'Drops this party from the live call; it cannot be rejoined by this server. No stored data is deleted.',
  'ringcentral_update_call_party': 'Overwrites existing settings in RingCentral; the previous values are not kept.',
- 'ringcentral_unhold_call_party': 'Creates or changes a record in RingCentral; a created record can be removed with the matching delete '
-                                  'tool where one exists.',
- 'ringcentral_call_park_party': 'Creates or changes a record in RingCentral; a created record can be removed with the matching delete tool '
-                                'where one exists.',
+ 'ringcentral_unhold_call_party': 'Switches a state (live call hold/answer/park, archive, lock, publish, activate, favorite, membership); '
+                                  'the opposite call switches it back where one exists. No data is deleted.',
+ 'ringcentral_call_park_party': 'Switches a state (live call hold/answer/park, archive, lock, publish, activate, favorite, membership); '
+                                'the opposite call switches it back where one exists. No data is deleted.',
  'ringcentral_call_flip_party': 'Changes accounts, numbers, roles or live calls in RingCentral in a way that may not be reversible; the '
                                 'previous values are not kept.',
  'ringcentral_reply_party': 'Starts a real call or sends a real message (cost, visible to the recipient); it cannot be recalled or undone.',
- 'ringcentral_bridge_call_party': 'Creates or changes a record in RingCentral; a created record can be removed with the matching delete '
-                                  'tool where one exists.',
- 'ringcentral_ignore_call_in_queue': 'Creates or changes a record in RingCentral; a created record can be removed with the matching delete '
-                                     'tool where one exists.',
+ 'ringcentral_bridge_call_party': 'Switches a state (live call hold/answer/park, archive, lock, publish, activate, favorite, membership); '
+                                  'the opposite call switches it back where one exists. No data is deleted.',
+ 'ringcentral_ignore_call_in_queue': 'Switches a state (live call hold/answer/park, archive, lock, publish, activate, favorite, '
+                                     'membership); the opposite call switches it back where one exists. No data is deleted.',
  'ringcentral_supervise_call_party': 'Changes accounts, numbers, roles or live calls in RingCentral in a way that may not be reversible; '
                                      'the previous values are not kept.',
  'ringcentral_reject_party': 'Changes accounts, numbers, roles or live calls in RingCentral in a way that may not be reversible; the '
@@ -164,14 +163,14 @@ EFFECTS = {'ringcentral_rcw_n11s_create_subscription': 'Creates or renews an eve
  'ringcentral_start_call_recording': 'Creates or changes a record in RingCentral; a created record can be removed with the matching delete '
                                      'tool where one exists.',
  'ringcentral_pause_resume_call_recording': 'Overwrites existing settings in RingCentral; the previous values are not kept.',
- 'ringcentral_answer_call_party': 'Creates or changes a record in RingCentral; a created record can be removed with the matching delete '
-                                  'tool where one exists.',
+ 'ringcentral_answer_call_party': 'Switches a state (live call hold/answer/park, archive, lock, publish, activate, favorite, membership); '
+                                  'the opposite call switches it back where one exists. No data is deleted.',
  'ringcentral_transfer_call_party': 'Changes accounts, numbers, roles or live calls in RingCentral in a way that may not be reversible; '
                                     'the previous values are not kept.',
- 'ringcentral_hold_call_party': 'Creates or changes a record in RingCentral; a created record can be removed with the matching delete tool '
-                                'where one exists.',
- 'ringcentral_pickup_call_party': 'Creates or changes a record in RingCentral; a created record can be removed with the matching delete '
-                                  'tool where one exists.',
+ 'ringcentral_hold_call_party': 'Switches a state (live call hold/answer/park, archive, lock, publish, activate, favorite, membership); '
+                                'the opposite call switches it back where one exists. No data is deleted.',
+ 'ringcentral_pickup_call_party': 'Switches a state (live call hold/answer/park, archive, lock, publish, activate, favorite, membership); '
+                                  'the opposite call switches it back where one exists. No data is deleted.',
  'ringcentral_forward_call_party': 'Changes accounts, numbers, roles or live calls in RingCentral in a way that may not be reversible; the '
                                    'previous values are not kept.',
  'ringcentral_supervise_call_session': 'Changes accounts, numbers, roles or live calls in RingCentral in a way that may not be reversible; '
@@ -183,8 +182,8 @@ EFFECTS = {'ringcentral_rcw_n11s_create_subscription': 'Creates or renews an eve
                                                 'through this server.',
  'ringcentral_extension_bulk_update': 'Changes accounts, numbers, roles or live calls in RingCentral in a way that may not be reversible; '
                                       'the previous values are not kept.',
- 'ringcentral_add_a2_psmsopt_outs': 'Starts a real call or sends a real message (cost, visible to the recipient); it cannot be recalled or '
-                                    'undone.',
+ 'ringcentral_add_a2_psmsopt_outs': 'Changes which phone numbers are opted out of (or back into) A2P SMS; opted-out numbers stop receiving '
+                                    'messages. Reverse it with the opposite opt-in/opt-out entry.',
  'ringcentral_create_a2_psms': 'Starts a real call or sends a real message (cost, visible to the recipient); it cannot be recalled or '
                                'undone.',
  'ringcentral_create_company_answering_rule': 'Creates or changes a record in RingCentral; a created record can be removed with the '
@@ -252,7 +251,8 @@ EFFECTS = {'ringcentral_rcw_n11s_create_subscription': 'Creates or renews an eve
                                  'previous values are not kept.',
  'ringcentral_update_extension': 'Overwrites existing settings in RingCentral; the previous values are not kept.',
  'ringcentral_update_user_business_hours': 'Overwrites existing settings in RingCentral; the previous values are not kept.',
- 'ringcentral_update_favorite_contact_list': 'Overwrites existing settings in RingCentral; the previous values are not kept.',
+ 'ringcentral_update_favorite_contact_list': 'Switches a state (live call hold/answer/park, archive, lock, publish, activate, favorite, '
+                                             'membership); the opposite call switches it back where one exists. No data is deleted.',
  'ringcentral_update_conferencing_settings': 'Overwrites existing settings in RingCentral; the previous values are not kept.',
  'ringcentral_update_extension_call_queue_presence': 'Overwrites existing settings in RingCentral; the previous values are not kept.',
  'ringcentral_create_user_message_template': 'Creates or changes a record in RingCentral; a created record can be removed with the '
@@ -294,8 +294,7 @@ EFFECTS = {'ringcentral_rcw_n11s_create_subscription': 'Creates or renews an eve
                                    'undone.',
  'ringcentral_create_ring_out_call': 'Starts a real call or sends a real message (cost, visible to the recipient); it cannot be recalled '
                                      'or undone.',
- 'ringcentral_delete_ring_out_call': 'Deletes data in RingCentral. RingCentral has no undelete for it; it cannot be undone through this '
-                                     'server.',
+ 'ringcentral_delete_ring_out_call': 'Cancels or ends the RingOut call that is in progress. No stored data is deleted.',
  'ringcentral_update_user_administered_sites': 'Changes accounts, numbers, roles or live calls in RingCentral in a way that may not be '
                                                'reversible; the previous values are not kept.',
  'ringcentral_create_contact': 'Creates or changes a record in RingCentral; a created record can be removed with the matching delete tool '
@@ -311,11 +310,12 @@ EFFECTS = {'ringcentral_rcw_n11s_create_subscription': 'Creates or renews an eve
                                     'the previous values are not kept.',
  'ringcentral_update_notification_settings': 'Overwrites existing settings in RingCentral; the previous values are not kept.',
  'ringcentral_create_mms': 'Starts a real call or sends a real message (cost, visible to the recipient); it cannot be recalled or undone.',
- 'ringcentral_delete_message_by_filter': 'Deletes data in RingCentral. RingCentral has no undelete for it; it cannot be undone through '
-                                         'this server.',
+ 'ringcentral_delete_message_by_filter': 'Deletes whole conversations (up to 50 IDs per call): messages move to Deleted, and a repeated '
+                                         'call purges them permanently. Purged messages cannot be restored.',
  'ringcentral_update_message': 'Overwrites existing settings in RingCentral; the previous values are not kept.',
  'ringcentral_patch_message': 'Overwrites existing settings in RingCentral; the previous values are not kept.',
- 'ringcentral_delete_message': 'Deletes data in RingCentral. RingCentral has no undelete for it; it cannot be undone through this server.',
+ 'ringcentral_delete_message': 'Moves the message to the Deleted state; a second call (or purge=true at once) purges it permanently with '
+                               'its attachments, and a purged message cannot be restored.',
  'ringcentral_create_custom_user_greeting': 'Creates or changes a record in RingCentral; a created record can be removed with the matching '
                                             'delete tool where one exists.',
  'ringcentral_update_unified_presence': 'Overwrites existing settings in RingCentral; the previous values are not kept.',
@@ -336,15 +336,11 @@ EFFECTS = {'ringcentral_rcw_n11s_create_subscription': 'Creates or renews an eve
  'ringcentral_update_network': 'Changes emergency (E911) settings; wrong values can send emergency services to the wrong place. The '
                                'previous values are not kept.',
  'ringcentral_delete_network': 'Deletes data in RingCentral. RingCentral has no undelete for it; it cannot be undone through this server.',
- 'ringcentral_validate_multiple_switches': 'Changes emergency (E911) settings; wrong values can send emergency services to the wrong '
-                                           'place. The previous values are not kept.',
  'ringcentral_create_switch': 'Changes emergency (E911) settings; wrong values can send emergency services to the wrong place. The '
                               'previous values are not kept.',
  'ringcentral_update_switch': 'Changes emergency (E911) settings; wrong values can send emergency services to the wrong place. The '
                               'previous values are not kept.',
  'ringcentral_delete_switch': 'Deletes data in RingCentral. RingCentral has no undelete for it; it cannot be undone through this server.',
- 'ringcentral_validate_multiple_wireless_points': 'Changes emergency (E911) settings; wrong values can send emergency services to the '
-                                                  'wrong place. The previous values are not kept.',
  'ringcentral_create_wireless_point': 'Changes emergency (E911) settings; wrong values can send emergency services to the wrong place. The '
                                       'previous values are not kept.',
  'ringcentral_update_wireless_point': 'Changes emergency (E911) settings; wrong values can send emergency services to the wrong place. The '
@@ -396,43 +392,43 @@ EFFECTS = {'ringcentral_rcw_n11s_create_subscription': 'Creates or renews an eve
                                  'previous values are not kept.',
  'ringcentral_delete_task_new': 'Deletes data in RingCentral. RingCentral has no undelete for it; it cannot be undone through this server.',
  'ringcentral_patch_task_new': 'Overwrites existing settings in RingCentral; the previous values are not kept.',
- 'ringcentral_complete_task_new': 'Creates or changes a record in RingCentral; a created record can be removed with the matching delete '
-                                  'tool where one exists.',
- 'ringcentral_create_event_new': 'Creates or changes a record in RingCentral; a created record can be removed with the matching delete '
-                                 'tool where one exists.',
+ 'ringcentral_complete_task_new': 'Switches a state (live call hold/answer/park, archive, lock, publish, activate, favorite, membership); '
+                                  'the opposite call switches it back where one exists. No data is deleted.',
+ 'ringcentral_create_event_new': 'Posts or creates content that chat members see and are notified about at once. It can be deleted or '
+                                 'edited afterwards, but the notification cannot be recalled.',
  'ringcentral_update_event_new': 'Overwrites existing settings in RingCentral; the previous values are not kept.',
  'ringcentral_delete_event_new': 'Deletes data in RingCentral. RingCentral has no undelete for it; it cannot be undone through this '
                                  'server.',
  'ringcentral_create_glip_file_new': 'Creates or changes a record in RingCentral; a created record can be removed with the matching delete '
                                      'tool where one exists.',
- 'ringcentral_unfavorite_glip_chat_new': 'Creates or changes a record in RingCentral; a created record can be removed with the matching '
-                                         'delete tool where one exists.',
- 'ringcentral_create_task_new': 'Creates or changes a record in RingCentral; a created record can be removed with the matching delete tool '
-                                'where one exists.',
- 'ringcentral_create_glip_post_new': 'Changes accounts, numbers, roles or live calls in RingCentral in a way that may not be reversible; '
-                                     'the previous values are not kept.',
+ 'ringcentral_unfavorite_glip_chat_new': 'Switches a state (live call hold/answer/park, archive, lock, publish, activate, favorite, '
+                                         'membership); the opposite call switches it back where one exists. No data is deleted.',
+ 'ringcentral_create_task_new': 'Posts or creates content that chat members see and are notified about at once. It can be deleted or '
+                                'edited afterwards, but the notification cannot be recalled.',
+ 'ringcentral_create_glip_post_new': 'Posts or creates content that chat members see and are notified about at once. It can be deleted or '
+                                     'edited afterwards, but the notification cannot be recalled.',
  'ringcentral_delete_glip_post_new': 'Deletes data in RingCentral. RingCentral has no undelete for it; it cannot be undone through this '
                                      'server.',
  'ringcentral_patch_glip_post_new': 'Overwrites existing settings in RingCentral; the previous values are not kept.',
- 'ringcentral_favorite_glip_chat_new': 'Creates or changes a record in RingCentral; a created record can be removed with the matching '
-                                       'delete tool where one exists.',
- 'ringcentral_create_glip_adaptive_card_new': 'Changes accounts, numbers, roles or live calls in RingCentral in a way that may not be '
-                                              'reversible; the previous values are not kept.',
- 'ringcentral_create_chat_note_new': 'Creates or changes a record in RingCentral; a created record can be removed with the matching delete '
-                                     'tool where one exists.',
+ 'ringcentral_favorite_glip_chat_new': 'Switches a state (live call hold/answer/park, archive, lock, publish, activate, favorite, '
+                                       'membership); the opposite call switches it back where one exists. No data is deleted.',
+ 'ringcentral_create_glip_adaptive_card_new': 'Posts or creates content that chat members see and are notified about at once. It can be '
+                                              'deleted or edited afterwards, but the notification cannot be recalled.',
+ 'ringcentral_create_chat_note_new': 'Posts or creates content that chat members see and are notified about at once. It can be deleted or '
+                                     'edited afterwards, but the notification cannot be recalled.',
  'ringcentral_update_glip_adaptive_card_new': 'Overwrites existing settings in RingCentral; the previous values are not kept.',
  'ringcentral_delete_glip_adaptive_card_new': 'Deletes data in RingCentral. RingCentral has no undelete for it; it cannot be undone '
                                               'through this server.',
  'ringcentral_delete_glip_webhook_new': 'Deletes data in RingCentral. RingCentral has no undelete for it; it cannot be undone through this '
                                         'server.',
- 'ringcentral_activate_glip_webhook_new': 'Creates or changes a record in RingCentral; a created record can be removed with the matching '
-                                          'delete tool where one exists.',
- 'ringcentral_suspend_glip_webhook_new': 'Creates or changes a record in RingCentral; a created record can be removed with the matching '
-                                         'delete tool where one exists.',
- 'ringcentral_create_glip_conversation_new': 'Creates or changes a record in RingCentral; a created record can be removed with the '
-                                             'matching delete tool where one exists.',
- 'ringcentral_create_event_by_group_id_new': 'Creates or changes a record in RingCentral; a created record can be removed with the '
-                                             'matching delete tool where one exists.',
+ 'ringcentral_activate_glip_webhook_new': 'Switches a state (live call hold/answer/park, archive, lock, publish, activate, favorite, '
+                                          'membership); the opposite call switches it back where one exists. No data is deleted.',
+ 'ringcentral_suspend_glip_webhook_new': 'Switches a state (live call hold/answer/park, archive, lock, publish, activate, favorite, '
+                                         'membership); the opposite call switches it back where one exists. No data is deleted.',
+ 'ringcentral_create_glip_conversation_new': 'Posts or creates content that chat members see and are notified about at once. It can be '
+                                             'deleted or edited afterwards, but the notification cannot be recalled.',
+ 'ringcentral_create_event_by_group_id_new': 'Posts or creates content that chat members see and are notified about at once. It can be '
+                                             'deleted or edited afterwards, but the notification cannot be recalled.',
  'ringcentral_create_glip_group_webhook_new': 'Changes accounts, numbers, roles or live calls in RingCentral in a way that may not be '
                                               'reversible; the previous values are not kept.',
  'ringcentral_create_data_export_task_new': 'Changes accounts, numbers, roles or live calls in RingCentral in a way that may not be '
@@ -443,26 +439,26 @@ EFFECTS = {'ringcentral_rcw_n11s_create_subscription': 'Creates or renews an eve
  'ringcentral_delete_glip_team_new': 'Deletes data in RingCentral. RingCentral has no undelete for it; it cannot be undone through this '
                                      'server.',
  'ringcentral_patch_glip_team_new': 'Overwrites existing settings in RingCentral; the previous values are not kept.',
- 'ringcentral_remove_glip_team_members_new': 'Changes accounts, numbers, roles or live calls in RingCentral in a way that may not be '
-                                             'reversible; the previous values are not kept.',
- 'ringcentral_join_glip_team_new': 'Creates or changes a record in RingCentral; a created record can be removed with the matching delete '
-                                   'tool where one exists.',
- 'ringcentral_archive_glip_team_new': 'Creates or changes a record in RingCentral; a created record can be removed with the matching '
-                                      'delete tool where one exists.',
- 'ringcentral_unarchive_glip_team_new': 'Creates or changes a record in RingCentral; a created record can be removed with the matching '
-                                        'delete tool where one exists.',
- 'ringcentral_leave_glip_team_new': 'Creates or changes a record in RingCentral; a created record can be removed with the matching delete '
-                                    'tool where one exists.',
- 'ringcentral_add_glip_team_members_new': 'Changes accounts, numbers, roles or live calls in RingCentral in a way that may not be '
-                                          'reversible; the previous values are not kept.',
+ 'ringcentral_remove_glip_team_members_new': 'Changes who is a member of the team; the people concerned are notified. The opposite call '
+                                             '(add/remove) restores it.',
+ 'ringcentral_join_glip_team_new': 'Switches a state (live call hold/answer/park, archive, lock, publish, activate, favorite, membership); '
+                                   'the opposite call switches it back where one exists. No data is deleted.',
+ 'ringcentral_archive_glip_team_new': 'Switches a state (live call hold/answer/park, archive, lock, publish, activate, favorite, '
+                                      'membership); the opposite call switches it back where one exists. No data is deleted.',
+ 'ringcentral_unarchive_glip_team_new': 'Switches a state (live call hold/answer/park, archive, lock, publish, activate, favorite, '
+                                        'membership); the opposite call switches it back where one exists. No data is deleted.',
+ 'ringcentral_leave_glip_team_new': 'Switches a state (live call hold/answer/park, archive, lock, publish, activate, favorite, '
+                                    'membership); the opposite call switches it back where one exists. No data is deleted.',
+ 'ringcentral_add_glip_team_members_new': 'Changes who is a member of the team; the people concerned are notified. The opposite call '
+                                          '(add/remove) restores it.',
  'ringcentral_delete_note_new': 'Deletes data in RingCentral. RingCentral has no undelete for it; it cannot be undone through this server.',
  'ringcentral_patch_note_new': 'Overwrites existing settings in RingCentral; the previous values are not kept.',
- 'ringcentral_lock_note_new': 'Creates or changes a record in RingCentral; a created record can be removed with the matching delete tool '
-                              'where one exists.',
- 'ringcentral_publish_note_new': 'Creates or changes a record in RingCentral; a created record can be removed with the matching delete '
-                                 'tool where one exists.',
- 'ringcentral_unlock_note_new': 'Creates or changes a record in RingCentral; a created record can be removed with the matching delete tool '
-                                'where one exists.'}
+ 'ringcentral_lock_note_new': 'Switches a state (live call hold/answer/park, archive, lock, publish, activate, favorite, membership); the '
+                              'opposite call switches it back where one exists. No data is deleted.',
+ 'ringcentral_publish_note_new': 'Switches a state (live call hold/answer/park, archive, lock, publish, activate, favorite, membership); '
+                                 'the opposite call switches it back where one exists. No data is deleted.',
+ 'ringcentral_unlock_note_new': 'Switches a state (live call hold/answer/park, archive, lock, publish, activate, favorite, membership); '
+                                'the opposite call switches it back where one exists. No data is deleted.'}
 OPS = [{'name': 'ringcentral_rcw_n11s_list_subscriptions',
   'method': 'GET',
   'path': '/webinar/notifications/v1/subscriptions',
@@ -505,7 +501,7 @@ OPS = [{'name': 'ringcentral_rcw_n11s_list_subscriptions',
   'cls': 'high_risk',
   'summary': 'Update Webinar Subscription. Updates the existing subscription. The client application can extend/narrow the list of events '
              'for which it receives notifications within this subscription. If event filters are specified, calling this method modifies '
-             'them for the existing subscription. The m…',
+             'them for the existing subscription.',
   'params': [{'py': 'subscription_id',
               'wire': 'subscriptionId',
               'loc': 'path',
@@ -877,7 +873,7 @@ OPS = [{'name': 'ringcentral_rcw_n11s_list_subscriptions',
   'cls': 'read',
   'summary': 'List Historical Webinar Sessions across Multiple Webinars / Hosts. Returns the list of historical Webinar Sessions hosted by '
              "particular user(s) or all company users sorted by 'endTime' in the descending order. Depending on a session status 'endTime' "
-             'can represent actual end time or scheduled end time. The user must have "Web…',
+             'can represent actual end time or scheduled end time.',
   'params': [{'py': 'end_time_from',
               'wire': 'endTimeFrom',
               'loc': 'query',
@@ -1013,7 +1009,7 @@ OPS = [{'name': 'ringcentral_rcw_n11s_list_subscriptions',
   'cls': 'restricted_read',
   'summary': "Get Webinar Recording Download Resource. Returns the webinar recording download link (both Webinar host's and admin "
              'interface). If called by a webinar host, the API returns error (403) if recording downloading is prohibited by company '
-             'settings. The admin user who has "WebinarSettings" permission sho…',
+             'settings.',
   'params': [{'py': 'recording_id',
               'wire': 'recordingId',
               'loc': 'path',
@@ -1032,7 +1028,7 @@ OPS = [{'name': 'ringcentral_rcw_n11s_list_subscriptions',
               'enum': ['Video', 'Audio'],
               'csv': False,
               'desc': "Download file media type. - Type 'Video' refers to a multiplexed audio and video file. - Type 'Audio' refers to an "
-                      'audio only file. - Unless specified by this…'}],
+                      'audio only file.'}],
   'body': None,
   'oid': 'rcwHistoryGetRecordingDownload'},
  {'name': 'ringcentral_rcw_history_list_all_sessions',
@@ -1122,8 +1118,7 @@ OPS = [{'name': 'ringcentral_rcw_n11s_list_subscriptions',
   'path': '/webinar/registration/v1/sessions/{sessionId}',
   'cls': 'write',
   'summary': 'Update Registration Session. Updates a Session by ID. This is a PARTIAL update (PATCH), client may call it providing only '
-             'attributes which are to be changed. A caller must be an authorized user: either a host of the webinar or an IT Admin: a user '
-             'from host\'s account with "WebinarSettings…',
+             'attributes which are to be changed.',
   'params': [{'py': 'session_id',
               'wire': 'sessionId',
               'loc': 'path',
@@ -1190,8 +1185,7 @@ OPS = [{'name': 'ringcentral_rcw_n11s_list_subscriptions',
   'path': '/webinar/registration/v1/sessions/{sessionId}/registrants',
   'cls': 'write',
   'summary': 'Create Registrant. Creates a new Registrant for a given session. Registration MUST be open for the session for this call to '
-             'succeed (otherwise it should return HTTP 403). A caller must be an authorized user: either a host of the webinar or an IT '
-             "Admin: a user from host's accoun…",
+             'succeed (otherwise it should return HTTP 403).',
   'params': [{'py': 'session_id',
               'wire': 'sessionId',
               'loc': 'path',
@@ -1274,8 +1268,7 @@ OPS = [{'name': 'ringcentral_rcw_n11s_list_subscriptions',
   'path': '/webinar/configuration/v1/webinars',
   'cls': 'high_risk',
   'summary': 'Create Webinar. Creates a new webinar. If "host" parameter is NOT passed then the current authorized user will become a '
-             'Host. If "host" parameter is passed then the caller must be a company administrator and have "WebinarSettings" permission. '
-             '"host.linkedUser.accountId" must…',
+             'Host. If "host" parameter is passed then the caller must be a company administrator and have "WebinarSettings" permission.',
   'params': [],
   'body': {'kind': 'json',
            'req': True,
@@ -1342,7 +1335,7 @@ OPS = [{'name': 'ringcentral_rcw_n11s_list_subscriptions',
   'cls': 'high_risk',
   'summary': 'Update Webinar. Updates a Webinar. The payload may contain just changed fields of a Webinar resource (it is a partial '
              'update): - host cannot be changed, and host user information cannot be updated; - only the settings which are not mandated '
-             'at account level or are unlocked c…',
+             'at account level or are unlocked…',
   'params': [{'py': 'webinar_id',
               'wire': 'webinarId',
               'loc': 'path',
@@ -1400,7 +1393,7 @@ OPS = [{'name': 'ringcentral_rcw_n11s_list_subscriptions',
   'cls': 'high_risk',
   'summary': 'Update Webinar Session. Updates a Webinar Session. The payload may contain certain attributes from the Session resource (it '
              "is a partial update). Changing the 'status' field usually invokes certain workflow actions. Updating a Session in 'Active' "
-             "or 'Finished' status is prohibited.…",
+             "or 'Finished' status is prohibited.",
   'params': [{'py': 'webinar_id',
               'wire': 'webinarId',
               'loc': 'path',
@@ -1482,7 +1475,7 @@ OPS = [{'name': 'ringcentral_rcw_n11s_list_subscriptions',
   'cls': 'write',
   'summary': 'Bulk Add/Delete Session Invitees. Adds, updates and deletes Webinar Session invitees in bulk (co-hosts and panelists in '
              'phase 1 and also invited attendees in subsequent phases). The payload may contain multiple added, updated or deleted '
-             "invitees. For each added record 'role' and either 'first…",
+             'invitees.',
   'params': [{'py': 'webinar_id',
               'wire': 'webinarId',
               'loc': 'path',
@@ -1591,8 +1584,7 @@ OPS = [{'name': 'ringcentral_rcw_n11s_list_subscriptions',
   'path': '/webinar/configuration/v1/webinars/{webinarId}/sessions/{sessionId}/invitees/{inviteeId}',
   'cls': 'write',
   'summary': "Update Session Invitee. Updates a Session Invitee. 'role' is required (it can be changed from 'Panelist' to 'CoHost' or vise "
-             "versa). It is disallowed to update 'linkedUser': it should be done by deleting then adding an invitee. For non-authenticated "
-             "users 'firstName'/'lastName'/'ema…",
+             "versa). It is disallowed to update 'linkedUser': it should be done by deleting then adding an invitee.",
   'params': [{'py': 'webinar_id',
               'wire': 'webinarId',
               'loc': 'path',
@@ -1665,8 +1657,7 @@ OPS = [{'name': 'ringcentral_rcw_n11s_list_subscriptions',
   'path': '/webinar/configuration/v1/company/sessions',
   'cls': 'read',
   'summary': 'List Sessions across Multiple Webinars/Hosts. Returns the list of Webinar Sessions hosted by all company users or particular '
-             "user(s) sorted by 'scheduledStartTime' or 'creationTime' (if 'scheduledStartTime' is not set) in the ascending ordered. The "
-             'user must have "WebinarSettings" permission granted othe…',
+             "user(s) sorted by 'scheduledStartTime' or 'creationTime' (if 'scheduledStartTime' is not set) in the ascending ordered.",
   'params': [{'py': 'end_time_from',
               'wire': 'endTimeFrom',
               'loc': 'query',
@@ -1927,7 +1918,7 @@ OPS = [{'name': 'ringcentral_rcw_n11s_list_subscriptions',
   'cls': 'restricted_read',
   'summary': 'Get Message Attachment Content. Returns media content of a message attachment. The content is typically an audio file '
              '(`audio/mpeg` or `audio/wav`) for voicemails, TIFF or PDF for faxes and image/audio/video for MMS. **This API must be called '
-             'via media API entry point, e.g. https://media.ri…',
+             'via media API entry point, e.g.',
   'params': [{'py': 'message_id',
               'wire': 'messageId',
               'loc': 'path',
@@ -2032,8 +2023,7 @@ OPS = [{'name': 'ringcentral_rcw_n11s_list_subscriptions',
   'path': '/rcvideo/v2/account/{accountId}/extension/{extensionId}/bridges',
   'cls': 'high_risk',
   'summary': 'Create Bridge. Creates a new bridge for the user specified by **accountId** and **extensionId** identifiers. The request '
-             'body should contain JSON object which describes properties of the new bridge. The bridge can be created by a user himself, '
-             'his delegate or any user who h…',
+             'body should contain JSON object which describes properties of the new bridge.',
   'params': [{'py': 'account_id',
               'wire': 'accountId',
               'loc': 'path',
@@ -2350,7 +2340,7 @@ OPS = [{'name': 'ringcentral_rcw_n11s_list_subscriptions',
               'enum': ['All', 'My', 'Deleted', 'Shared'],
               'csv': False,
               'desc': 'Specify what kind of meeting should be returned. Possible values: All, My, Deleted, Shared Request type meaning in '
-                      'meeting search: `None` (not passed) - take m…'},
+                      'meeting search: `None` (not passed) - take…'},
              {'py': 'start_time',
               'wire': 'startTime',
               'loc': 'query',
@@ -2403,7 +2393,7 @@ OPS = [{'name': 'ringcentral_rcw_n11s_list_subscriptions',
   'cls': 'high_risk',
   'summary': 'OAuth 2.0 Token Endpoint. Returns access (and potentially refresh) tokens for making API requests. For confidential client '
              'application types this endpoint requires client authentication using one of the supported methods (`client_secret_basic`, '
-             '`client_secret_jwt` or `private_key_jwt`…',
+             '`client_secret_jwt` or…',
   'params': [],
   'body': {'kind': 'form',
            'req': True,
@@ -2416,8 +2406,7 @@ OPS = [{'name': 'ringcentral_rcw_n11s_list_subscriptions',
   'path': '/restapi/oauth/revoke',
   'cls': 'high_risk',
   'summary': 'OAuth 2.0 Token Revocation Endpoint. Revokes all active access/refresh tokens and invalidates the OAuth session basing on '
-             'token provided. The `token` parameter may be passed in query string or body and may represent access or refresh token. This '
-             'endpoint is defined by [RFC-7009 "OAuth 2.0 Token…',
+             'token provided. The `token` parameter may be passed in query string or body and may represent access or refresh token.',
   'params': [{'py': 'token',
               'wire': 'token',
               'loc': 'query',
@@ -2609,8 +2598,7 @@ OPS = [{'name': 'ringcentral_rcw_n11s_list_subscriptions',
               'item': None,
               'enum': None,
               'csv': False,
-              'desc': 'Phone number in e.164 format to be searched for. Parameter value can include wildcards (e.g. "+165012345**") or be '
-                      'an exact number "+16501234500" - single numb…'}],
+              'desc': 'Phone number in e.164 format to be searched for. Parameter value can include wildcards (e.g.'}],
   'body': None,
   'oid': 'listAccountPhoneNumbersV2'},
  {'name': 'ringcentral_delete_numbers_from_inventory_v2',
@@ -2619,7 +2607,7 @@ OPS = [{'name': 'ringcentral_rcw_n11s_list_subscriptions',
   'cls': 'high_risk',
   'summary': 'Delete Numbers from Inventory. This method can only delete numbers that meet one of the following requirements: - numbers '
              'that have `"usageType": "Inventory"` - `"Forwarded"` numbers - `"Forwarded Company"` numbers In other words, this method '
-             'will not delete numbers which are in use on the…',
+             'will not delete numbers which are in use on…',
   'params': [{'py': 'account_id',
               'wire': 'accountId',
               'loc': 'path',
@@ -2636,8 +2624,7 @@ OPS = [{'name': 'ringcentral_rcw_n11s_list_subscriptions',
   'path': '/restapi/v2/accounts/{accountId}/phone-numbers/{phoneNumberId}',
   'cls': 'high_risk',
   'summary': 'Assign Phone Number. Assigns or reassigns a phone number as a company or extension number. Assign scenarios supported: - '
-             'from Inventory to a company number; - from Inventory to an extension number. Reassign scenarios supported: - from an '
-             'extension to another extension; - from an…',
+             'from Inventory to a company number; - from Inventory to an extension number.',
   'params': [{'py': 'phone_number_id',
               'wire': 'phoneNumberId',
               'loc': 'path',
@@ -2737,7 +2724,7 @@ OPS = [{'name': 'ringcentral_rcw_n11s_list_subscriptions',
   'cls': 'high_risk',
   'summary': 'Remove phone line. Disassociates a phone line (DL & Device) from an extension: - if the value of `keepAssetsInInventory` is '
              '`true`, the given device is moved to unassigned devices and the number is moved to the number inventory; - if the value of '
-             '`keepAssetsInInventory` is `fal…',
+             '`keepAssetsInInventory` is…',
   'params': [{'py': 'device_id',
               'wire': 'deviceId',
               'loc': 'path',
@@ -2835,8 +2822,7 @@ OPS = [{'name': 'ringcentral_rcw_n11s_list_subscriptions',
   'path': '/restapi/v2/accounts/{accountId}/extensions/{extensionId}/devices/{deviceId}/replace',
   'cls': 'high_risk',
   'summary': 'Swap Devices. Replaces the user device with another device, which is assigned to an extension or is stored in the inventory '
-             'of the same account. Currently, the following device types can be swapped - `HardPhone` and `OtherPhone`. Please note: - '
-             'This method allows replacing…',
+             'of the same account. Currently, the following device types can be swapped - `HardPhone` and `OtherPhone`.',
   'params': [{'py': 'device_id',
               'wire': 'deviceId',
               'loc': 'path',
@@ -3350,8 +3336,7 @@ OPS = [{'name': 'ringcentral_rcw_n11s_list_subscriptions',
   'path': '/restapi/v1.0/account/{accountId}/telephony/sessions/{telephonySessionId}/parties/bring-in',
   'cls': 'high_risk',
   'summary': 'Bring-In Call Party. Adds a new party to the call session by bringing in an established SIP call connection. The maximum '
-             'number of parties to bring in is 10; only 1 call party can be added per request. Currently, the method is supported for '
-             'sessions of the `Conference` origin onl…',
+             'number of parties to bring in is 10; only 1 call party can be added per request.',
   'params': [{'py': 'telephony_session_id',
               'wire': 'telephonySessionId',
               'loc': 'path',
@@ -3446,8 +3431,7 @@ OPS = [{'name': 'ringcentral_rcw_n11s_list_subscriptions',
   'path': '/restapi/v1.0/account/{accountId}/telephony/sessions/{telephonySessionId}/parties/{partyId}',
   'cls': 'write',
   'summary': "Update Call Party. Modifies a call party by ID. There is a known limitation for Mute scenario - mute via REST API doesn't "
-             'work with mute placed via RingCentral apps or HardPhone. It means that if you muted participant via Call Control API and '
-             'RingCentral Desktop app you need to…',
+             'work with mute placed via RingCentral apps or HardPhone.',
   'params': [{'py': 'telephony_session_id',
               'wire': 'telephonySessionId',
               'loc': 'path',
@@ -3482,8 +3466,7 @@ OPS = [{'name': 'ringcentral_rcw_n11s_list_subscriptions',
   'path': '/restapi/v1.0/account/{accountId}/telephony/sessions/{telephonySessionId}/parties/{partyId}/unhold',
   'cls': 'write',
   'summary': 'Un-hold Call Party. Brings a party back into a call and stops to play Hold Music. There is a known limitation for Hold API - '
-             "hold via REST API doesn't work with hold placed via RingCentral apps or HardPhone. It means that if you muted participant "
-             'via Call Control API and RingCen…',
+             "hold via REST API doesn't work with hold placed via RingCentral apps or HardPhone.",
   'params': [{'py': 'telephony_session_id',
               'wire': 'telephonySessionId',
               'loc': 'path',
@@ -3519,7 +3502,7 @@ OPS = [{'name': 'ringcentral_rcw_n11s_list_subscriptions',
   'cls': 'write',
   'summary': 'Call Park. Parks a call to a virtual location from where it can further be retrieved by any user from any phone of the '
              'system. The call session and call party identifiers should be specified in path. Currently, the users can park only their '
-             'own incoming calls. Up to 50…',
+             'own incoming calls.',
   'params': [{'py': 'telephony_session_id',
               'wire': 'telephonySessionId',
               'loc': 'path',
@@ -3626,7 +3609,7 @@ OPS = [{'name': 'ringcentral_rcw_n11s_list_subscriptions',
   'cls': 'write',
   'summary': 'Bridge Call Party. Allows the user to connect multiple call session participants over a conference call bridge. The current '
              'active call session ID and party ID of the user within this session should be specified in path; the bridged call session ID '
-             'and party ID of the user with…',
+             'and party ID of the user…',
   'params': [{'py': 'telephony_session_id',
               'wire': 'telephonySessionId',
               'loc': 'path',
@@ -3698,8 +3681,7 @@ OPS = [{'name': 'ringcentral_rcw_n11s_list_subscriptions',
   'path': '/restapi/v1.0/account/{accountId}/telephony/sessions/{telephonySessionId}/parties/{partyId}/supervise',
   'cls': 'high_risk',
   'summary': "Supervise Call Party. Allows to monitor a call party in 'Listen' mode. Input parameters are extension number of a monitored "
-             "user and internal identifier of a supervisor's device. Call session and party identifiers should be specified in path. "
-             'Please note that for this method dual…',
+             "user and internal identifier of a supervisor's device. Call session and party identifiers should be specified in path.",
   'params': [{'py': 'telephony_session_id',
               'wire': 'telephonySessionId',
               'loc': 'path',
@@ -3931,7 +3913,7 @@ OPS = [{'name': 'ringcentral_rcw_n11s_list_subscriptions',
   'cls': 'write',
   'summary': 'Hold Call Party. Puts the party to stand-alone mode and starts to play Hold Music according to configuration & state to '
              "peers. There is a known limitation for Hold API - hold via REST API doesn't work with hold placed via RingCentral apps or "
-             'HardPhone. It means that if you mu…',
+             'HardPhone.',
   'params': [{'py': 'telephony_session_id',
               'wire': 'telephonySessionId',
               'loc': 'path',
@@ -4038,8 +4020,7 @@ OPS = [{'name': 'ringcentral_rcw_n11s_list_subscriptions',
   'path': '/restapi/v1.0/account/{accountId}/telephony/sessions/{telephonySessionId}/supervise',
   'cls': 'high_risk',
   'summary': "Supervise Call Session. Allows monitoring a call session in 'Listen' mode. Input parameters should contain internal "
-             "identifiers of a monitored user and a supervisor's device. Call session should be specified in path. Please note that this "
-             'method supports single channel audio flow, w…',
+             "identifiers of a monitored user and a supervisor's device. Call session should be specified in path.",
   'params': [{'py': 'telephony_session_id',
               'wire': 'telephonySessionId',
               'loc': 'path',
@@ -4288,8 +4269,7 @@ OPS = [{'name': 'ringcentral_rcw_n11s_list_subscriptions',
               'item': None,
               'enum': None,
               'csv': False,
-              'desc': 'For `FSync` mode this parameter is mandatory, it limits the number of records to be returned in response. For '
-                      '`ISync` mode this parameter specifies the number…'},
+              'desc': 'For `FSync` mode this parameter is mandatory, it limits the number of records to be returned in response.'},
              {'py': 'status_group',
               'wire': 'statusGroup',
               'loc': 'query',
@@ -4326,7 +4306,7 @@ OPS = [{'name': 'ringcentral_rcw_n11s_list_subscriptions',
               'enum': None,
               'csv': False,
               'desc': 'Deprecated, replaced with `recordingType` filter, still supported for compatibility reasons. Indicates if only '
-                      'recorded calls should be returned. If both `with…'},
+                      'recorded calls should be returned.'},
              {'py': 'recording_type',
               'wire': 'recordingType',
               'loc': 'query',
@@ -4590,8 +4570,7 @@ OPS = [{'name': 'ringcentral_rcw_n11s_list_subscriptions',
               'item': 'string',
               'enum': None,
               'csv': False,
-              'desc': "List of phone numbers (specified in 'to' or 'from' fields of a message) to filter the results. Maximum number of "
-                      'phone numbers allowed to be specified as filte…'}],
+              'desc': "List of phone numbers (specified in 'to' or 'from' fields of a message) to filter the results."}],
   'body': None,
   'oid': 'aggregateA2PSMSStatuses'},
  {'name': 'ringcentral_list_a2_psms',
@@ -4664,8 +4643,7 @@ OPS = [{'name': 'ringcentral_rcw_n11s_list_subscriptions',
               'item': 'string',
               'enum': None,
               'csv': False,
-              'desc': "List of phone numbers (specified in 'to' or 'from' fields of a message) to filter the results. Maximum number of "
-                      'phone numbers allowed to be specified as filte…'},
+              'desc': "List of phone numbers (specified in 'to' or 'from' fields of a message) to filter the results."},
              {'py': 'page_token',
               'wire': 'pageToken',
               'loc': 'query',
@@ -4734,8 +4712,7 @@ OPS = [{'name': 'ringcentral_rcw_n11s_list_subscriptions',
               'item': None,
               'enum': None,
               'csv': False,
-              'desc': "The sender's phone number in [E.164](https://www.itu.int/rec/T-REC-E.164-201011-I) format for filtering messages. "
-                      'The asterisk value "*" means any number in `f…'},
+              'desc': "The sender's phone number in [E.164](https://www.itu.int/rec/T-REC-E.164-201011-I) format for filtering messages."},
              {'py': 'to',
               'wire': 'to',
               'loc': 'query',
@@ -5153,8 +5130,7 @@ OPS = [{'name': 'ringcentral_rcw_n11s_list_subscriptions',
   'path': '/restapi/v1.0/account/{accountId}/address-book-bulk-upload',
   'cls': 'high_risk',
   'summary': 'Upload Multiple User Contacts. Uploads multiple contacts for multiple extensions at once. Maximum 500 extensions can be '
-             'uploaded per request. Max amount of contacts that can be uploaded per extension is 10,000. Each contact uploaded for a '
-             'certain extension is not visible to other extension…',
+             'uploaded per request. Max amount of contacts that can be uploaded per extension is 10,000.',
   'params': [{'py': 'account_id',
               'wire': 'accountId',
               'loc': 'path',
@@ -5345,8 +5321,7 @@ OPS = [{'name': 'ringcentral_rcw_n11s_list_subscriptions',
               'item': 'string',
               'enum': None,
               'csv': False,
-              'desc': 'Internal identifier of a site for filtering. To indicate company main site `main-site` value should be specified. '
-                      'Supported only if multi-site feature is enabl…'},
+              'desc': 'Internal identifier of a site for filtering. To indicate company main site `main-site` value should be specified.'},
              {'py': 'search_string',
               'wire': 'searchString',
               'loc': 'query',
@@ -5356,7 +5331,7 @@ OPS = [{'name': 'ringcentral_rcw_n11s_list_subscriptions',
               'enum': None,
               'csv': False,
               'desc': "Filters entries containing the specified substring in 'address' and 'name' fields. The character range is 0-64; not "
-                      'case-sensitive. If empty then the filter is…'},
+                      'case-sensitive.'},
              {'py': 'address_status',
               'wire': 'addressStatus',
               'loc': 'query',
@@ -5556,7 +5531,7 @@ OPS = [{'name': 'ringcentral_rcw_n11s_list_subscriptions',
   'cls': 'read',
   'summary': 'Get User Presence Status List. Returns presence status of all extensions of an account. Please note: The presenceStatus is '
              'returned as Offline (the parameters telephonyStatus, message, userStatus and dndStatus are not returned at all) for the '
-             'following extension types: Department, Announce…',
+             'following extension types: Department…',
   'params': [{'py': 'account_id',
               'wire': 'accountId',
               'loc': 'path',
@@ -6870,8 +6845,7 @@ OPS = [{'name': 'ringcentral_rcw_n11s_list_subscriptions',
   'path': '/restapi/v1.0/account/{accountId}/extension/{extensionId}/business-hours',
   'cls': 'read',
   'summary': 'Get User Business Hours. Returns the user business hours schedule. Business hours (and After hours - all the remaining time) '
-             'schedules are commonly used for setting call handling rules - `business-hours-rule` and `after-hours-rule` correspondingly. '
-             '**Please note:** If the user busine…',
+             'schedules are commonly used for setting call handling rules - `business-hours-rule` and `after-hours-rule` correspondingly.',
   'params': [{'py': 'account_id',
               'wire': 'accountId',
               'loc': 'path',
@@ -7046,7 +7020,7 @@ OPS = [{'name': 'ringcentral_rcw_n11s_list_subscriptions',
               'enum': ['Host', 'Guest', 'None'],
               'csv': False,
               'desc': 'Pooling type of device - Host - a device with standalone paid phone line which can be linked to a soft client '
-                      'instance - Guest - a device with a linked phone l…'},
+                      'instance - Guest - a device with a linked phone…'},
              {'py': 'feature',
               'wire': 'feature',
               'loc': 'query',
@@ -7082,7 +7056,7 @@ OPS = [{'name': 'ringcentral_rcw_n11s_list_subscriptions',
   'cls': 'read',
   'summary': 'List Extension Grants. Returns the list of extensions with information on grants given to the current extension regarding '
              'them. Currently the list of grants include: picking up a call, monitoring, calling or receiving a call on behalf of '
-             'somebody, call delegation and calling paging…',
+             'somebody, call delegation and calling…',
   'params': [{'py': 'account_id',
               'wire': 'accountId',
               'loc': 'path',
@@ -7489,7 +7463,7 @@ OPS = [{'name': 'ringcentral_rcw_n11s_list_subscriptions',
               'enum': None,
               'csv': False,
               'desc': 'The start date/time for resulting messages in ISO 8601 format including timezone, for example '
-                      '2016-03-10T18:07:52.534Z. The default value is dateTo minus 24 ho…'},
+                      '2016-03-10T18:07:52.534Z.'},
              {'py': 'date_to',
               'wire': 'dateTo',
               'loc': 'query',
@@ -7565,7 +7539,7 @@ OPS = [{'name': 'ringcentral_rcw_n11s_list_subscriptions',
               'enum': None,
               'csv': False,
               'desc': 'This query parameter will filter voicemail messages based on its owner. This parameter should be controlled by the '
-                      "'SharedVoicemail' feature. If the feature is…"}],
+                      "'SharedVoicemail' feature."}],
   'body': None,
   'oid': 'syncMessages'},
  {'name': 'ringcentral_read_user_profile_image_legacy',
@@ -7807,8 +7781,7 @@ OPS = [{'name': 'ringcentral_rcw_n11s_list_subscriptions',
               'item': None,
               'enum': None,
               'csv': False,
-              'desc': 'For `FSync` mode this parameter is mandatory, it limits the number of records to be returned in response. For '
-                      '`ISync` mode this parameter specifies the number…'},
+              'desc': 'For `FSync` mode this parameter is mandatory, it limits the number of records to be returned in response.'},
              {'py': 'status_group',
               'wire': 'statusGroup',
               'loc': 'query',
@@ -7845,7 +7818,7 @@ OPS = [{'name': 'ringcentral_rcw_n11s_list_subscriptions',
               'enum': None,
               'csv': False,
               'desc': 'Deprecated, replaced with `recordingType` filter, still supported for compatibility reasons. Indicates if only '
-                      'recorded calls should be returned. If both `with…'},
+                      'recorded calls should be returned.'},
              {'py': 'recording_type',
               'wire': 'recordingType',
               'loc': 'query',
@@ -8427,8 +8400,7 @@ OPS = [{'name': 'ringcentral_rcw_n11s_list_subscriptions',
               'item': 'string',
               'enum': None,
               'csv': False,
-              'desc': 'Internal identifier of a site for filtering. To indicate company main site `main-site` value should be specified. '
-                      'Supported only if multi-site feature is enabl…'},
+              'desc': 'Internal identifier of a site for filtering. To indicate company main site `main-site` value should be specified.'},
              {'py': 'search_string',
               'wire': 'searchString',
               'loc': 'query',
@@ -8851,8 +8823,7 @@ OPS = [{'name': 'ringcentral_rcw_n11s_list_subscriptions',
   'path': '/restapi/v1.0/account/{accountId}/extension/{extensionId}/presence',
   'cls': 'write',
   'summary': 'Update User Presence Status. Updates user-defined extension presence status, status message and DnD status by extension ID. '
-             'Supported for regular User extensions only. The extension types listed do not support presence status: Department, '
-             'Announcement Only, Take Messages Only (Voicemail)…',
+             'Supported for regular User extensions only.',
   'params': [{'py': 'account_id',
               'wire': 'accountId',
               'loc': 'path',
@@ -9086,7 +9057,7 @@ OPS = [{'name': 'ringcentral_rcw_n11s_list_subscriptions',
               'enum': None,
               'csv': False,
               'desc': 'Country code value complying with the [ISO 3166-1 alpha-2](https://ru.wikipedia.org/wiki/ISO_3166-1_alpha-2) '
-                      'format. The default value is home country of the c…'}],
+                      'format.'}],
   'body': {'kind': 'json',
            'req': True,
            'desc': 'JSON object with fields: assistantPhone, birthday, businessAddress, businessFax, businessPhone, businessPhone2, '
@@ -9172,7 +9143,7 @@ OPS = [{'name': 'ringcentral_rcw_n11s_list_subscriptions',
               'enum': None,
               'csv': False,
               'desc': 'Country code value complying with the [ISO 3166-1 alpha-2](https://ru.wikipedia.org/wiki/ISO_3166-1_alpha-2) '
-                      'format. The default value is home country of the c…'}],
+                      'format.'}],
   'body': {'kind': 'json',
            'req': True,
            'desc': 'JSON object with fields: assistantPhone, birthday, businessAddress, businessFax, businessPhone, businessPhone2, '
@@ -9224,7 +9195,7 @@ OPS = [{'name': 'ringcentral_rcw_n11s_list_subscriptions',
               'enum': None,
               'csv': False,
               'desc': 'Country code value complying with the [ISO 3166-1 alpha-2](https://ru.wikipedia.org/wiki/ISO_3166-1_alpha-2) '
-                      'format. The default value is home country of the c…'}],
+                      'format.'}],
   'body': {'kind': 'json',
            'req': True,
            'desc': 'JSON object with fields: assistantPhone, birthday, businessAddress, businessFax, businessPhone, businessPhone2, '
@@ -9273,8 +9244,7 @@ OPS = [{'name': 'ringcentral_rcw_n11s_list_subscriptions',
   'path': '/restapi/v1.0/account/{accountId}/extension/{extensionId}/sms',
   'cls': 'high_risk',
   'summary': 'Send SMS. Creates and sends a new text message or multiple messages. You can send SMS messages simultaneously to different '
-             'recipients up to 40 requests per minute; this limitation is relevant for all client applications. Sending and receiving SMS '
-             'is available for Toll-…',
+             'recipients up to 40 requests per minute; this limitation is relevant for all client applications.',
   'params': [{'py': 'account_id',
               'wire': 'accountId',
               'loc': 'path',
@@ -9474,8 +9444,7 @@ OPS = [{'name': 'ringcentral_rcw_n11s_list_subscriptions',
   'path': '/restapi/v1.0/account/{accountId}/extension/{extensionId}/features',
   'cls': 'read',
   'summary': 'Get User Features. Returns a list of supported features and the information on their availability for the current extension. '
-             'Particular feature(s) can be checked by providing `featureId` query parameter. Multiple values are supported in the format: '
-             '`?featureId=Feature1&featureI…',
+             'Particular feature(s) can be checked by providing `featureId` query parameter.',
   'params': [{'py': 'account_id',
               'wire': 'accountId',
               'loc': 'path',
@@ -9648,7 +9617,8 @@ OPS = [{'name': 'ringcentral_rcw_n11s_list_subscriptions',
   'cls': 'high_risk',
   'summary': 'Delete Conversation. Deletes conversation(s) by conversation ID(s). Batch request is supported, max number of IDs passed as '
              'query/path parameters is 50. Alternative syntax is supported - user conversations can be deleted by passing multiple IDs in '
-             'request body as an array of stri…',
+             'request body as an array of string, max number of conversation IDs passed in request body is 100. In this case asterisk is '
+             'used in the path instead of IDs',
   'params': [{'py': 'account_id',
               'wire': 'accountId',
               'loc': 'path',
@@ -9736,8 +9706,7 @@ OPS = [{'name': 'ringcentral_rcw_n11s_list_subscriptions',
   'path': '/restapi/v1.0/account/{accountId}/extension/{extensionId}/message-store/{messageId}',
   'cls': 'write',
   'summary': 'Update Message(s). Updates message(s) by their ID(s). Currently, only the `readStatus` can be updated using this method. '
-             'Bulk syntax is supported, max number of IDs passed as query/path parameters is 50. Alternative bulk syntax is also supported '
-             '- user messages can be updated b…',
+             'Bulk syntax is supported, max number of IDs passed as query/path parameters is 50.',
   'params': [{'py': 'message_id',
               'wire': 'messageId',
               'loc': 'path',
@@ -9773,7 +9742,7 @@ OPS = [{'name': 'ringcentral_rcw_n11s_list_subscriptions',
   'cls': 'write',
   'summary': 'Patch Message(s). Patches message(s) by ID(s). Currently, only updating the `readStatus` and restoring deleted messages are '
              "supported through this method. For changing status of a message send `readStatus` set to either 'Read' or 'Unread' in "
-             'request. It is possible to restore…',
+             'request.',
   'params': [{'py': 'message_id',
               'wire': 'messageId',
               'loc': 'path',
@@ -9812,7 +9781,7 @@ OPS = [{'name': 'ringcentral_rcw_n11s_list_subscriptions',
   'cls': 'high_risk',
   'summary': 'Delete Message. Deletes message(s) by the given message ID(s). The first call of this method transfers the message to the '
              "'Delete' status. The second call transfers the deleted message to the 'Purged' status. If it is required to make the message "
-             "'Purged' immediately (from t…",
+             "'Purged' immediately (from the first call), then set the query parameter purge to `true`.",
   'params': [{'py': 'message_id',
               'wire': 'messageId',
               'loc': 'path',
@@ -9884,8 +9853,7 @@ OPS = [{'name': 'ringcentral_rcw_n11s_list_subscriptions',
               'item': None,
               'enum': None,
               'csv': False,
-              'desc': 'Specifies whether to apply an answering rule or not. If set to true then `answeringRule` parameter is mandatory. If '
-                      'set to false, then the answering rule is no…'}],
+              'desc': 'Specifies whether to apply an answering rule or not. If set to true then `answeringRule` parameter is mandatory.'}],
   'body': {'kind': 'multipart', 'req': True, 'desc': 'Form fields object: answeringRule, binary, type', 'ct': 'multipart/mixed'},
   'oid': 'createCustomUserGreeting'},
  {'name': 'ringcentral_read_custom_greeting',
@@ -10263,8 +10231,7 @@ OPS = [{'name': 'ringcentral_rcw_n11s_list_subscriptions',
               'item': None,
               'enum': None,
               'csv': False,
-              'desc': "Number of records per page to be returned. Max number of records is 250, which is also the default. For 'FSync' - "
-                      'if the number of records exceeds the paramete…'},
+              'desc': 'Number of records per page to be returned. Max number of records is 250, which is also the default.'},
              {'py': 'page_id',
               'wire': 'pageId',
               'loc': 'query',
@@ -10281,8 +10248,7 @@ OPS = [{'name': 'ringcentral_rcw_n11s_list_subscriptions',
   'path': '/restapi/v1.0/account/{accountId}/extension/{extensionId}/phone-number',
   'cls': 'read',
   'summary': 'Get Extension Phone Number List. Returns the list of phone numbers that are used by a particular extension, can be filtered '
-             'by the phone number type. The returned list contains all numbers which are directly mapped to the given extension. Plus the '
-             'features and company-level numbers that may…',
+             'by the phone number type. The returned list contains all numbers which are directly mapped to the given extension.',
   'params': [{'py': 'account_id',
               'wire': 'accountId',
               'loc': 'path',
@@ -10457,7 +10423,7 @@ OPS = [{'name': 'ringcentral_rcw_n11s_list_subscriptions',
               'enum': None,
               'csv': False,
               'desc': 'Filters entries containing the specified substring in user name, extension or department. The characters range is '
-                      '0-64; not case-sensitive. If empty then the f…'},
+                      '0-64; not case-sensitive.'},
              {'py': 'department',
               'wire': 'department',
               'loc': 'query',
@@ -10476,8 +10442,7 @@ OPS = [{'name': 'ringcentral_rcw_n11s_list_subscriptions',
               'item': 'string',
               'enum': None,
               'csv': False,
-              'desc': 'Internal identifier of a site for filtering. To indicate company main site `main-site` value should be specified. '
-                      'Supported only if multi-site feature is enabl…'},
+              'desc': 'Internal identifier of a site for filtering. To indicate company main site `main-site` value should be specified.'},
              {'py': 'feature_enabled',
               'wire': 'featureEnabled',
               'loc': 'query',
@@ -10496,7 +10461,7 @@ OPS = [{'name': 'ringcentral_rcw_n11s_list_subscriptions',
               'enum': None,
               'csv': False,
               'desc': "Comma-separated list of fields to order results prefixed by plus sign '+' (ascending order) or minus sign '-' "
-                      "(descending order). Supported values: 'name', 'mo…"},
+                      '(descending order).'},
              {'py': 'per_page',
               'wire': 'perPage',
               'loc': 'query',
@@ -10577,8 +10542,7 @@ OPS = [{'name': 'ringcentral_rcw_n11s_list_subscriptions',
               'item': 'string',
               'enum': None,
               'csv': False,
-              'desc': 'Internal identifier of a site for filtering. To indicate company main site `main-site` value should be specified. '
-                      'Supported only if multi-site feature is enabl…'},
+              'desc': 'Internal identifier of a site for filtering. To indicate company main site `main-site` value should be specified.'},
              {'py': 'search_string',
               'wire': 'searchString',
               'loc': 'query',
@@ -10722,7 +10686,7 @@ OPS = [{'name': 'ringcentral_rcw_n11s_list_subscriptions',
  {'name': 'ringcentral_validate_multiple_switches',
   'method': 'POST',
   'path': '/restapi/v1.0/account/{accountId}/emergency-address-auto-update/switches-bulk-validate',
-  'cls': 'high_risk',
+  'cls': 'restricted_read',
   'summary': 'Validate Multiple Switches. Validates switches before creation or update. The maximum number of switches per request is 10 '
              '000.',
   'params': [{'py': 'account_id',
@@ -10759,8 +10723,7 @@ OPS = [{'name': 'ringcentral_rcw_n11s_list_subscriptions',
               'item': 'string',
               'enum': None,
               'csv': False,
-              'desc': 'Internal identifier of a site for filtering. To indicate company main site `main-site` value should be specified. '
-                      'Supported only if multi-site feature is enabl…'},
+              'desc': 'Internal identifier of a site for filtering. To indicate company main site `main-site` value should be specified.'},
              {'py': 'search_string',
               'wire': 'searchString',
               'loc': 'query',
@@ -10903,7 +10866,7 @@ OPS = [{'name': 'ringcentral_rcw_n11s_list_subscriptions',
  {'name': 'ringcentral_validate_multiple_wireless_points',
   'method': 'POST',
   'path': '/restapi/v1.0/account/{accountId}/emergency-address-auto-update/wireless-points-bulk-validate',
-  'cls': 'high_risk',
+  'cls': 'restricted_read',
   'summary': 'Validate Multiple Wireless Points. Validates wireless points before creation or update. The maximum number of wireless '
              'points per request is 10 000.',
   'params': [{'py': 'account_id',
@@ -10939,8 +10902,7 @@ OPS = [{'name': 'ringcentral_rcw_n11s_list_subscriptions',
               'item': 'string',
               'enum': None,
               'csv': False,
-              'desc': 'Internal identifier of a site for filtering. To indicate company main site `main-site` value should be specified. '
-                      'Supported only if multi-site feature is enabl…'},
+              'desc': 'Internal identifier of a site for filtering. To indicate company main site `main-site` value should be specified.'},
              {'py': 'search_string',
               'wire': 'searchString',
               'loc': 'query',
@@ -11101,8 +11063,7 @@ OPS = [{'name': 'ringcentral_rcw_n11s_list_subscriptions',
               'item': 'string',
               'enum': None,
               'csv': False,
-              'desc': 'Internal identifier of a site for filtering. To indicate company main site `main-site` value should be specified. '
-                      'Supported only if multi-site feature is enabl…'},
+              'desc': 'Internal identifier of a site for filtering. To indicate company main site `main-site` value should be specified.'},
              {'py': 'feature_enabled',
               'wire': 'featureEnabled',
               'loc': 'query',
@@ -11138,8 +11099,7 @@ OPS = [{'name': 'ringcentral_rcw_n11s_list_subscriptions',
               'item': None,
               'enum': None,
               'csv': False,
-              'desc': 'Filters entries which have device name or model name containing the mentioned substring. The value should be split '
-                      'by spaces; the range is 0 - 64 characters, n…'},
+              'desc': 'Filters entries which have device name or model name containing the mentioned substring.'},
              {'py': 'order_by',
               'wire': 'orderBy',
               'loc': 'query',
@@ -11149,7 +11109,7 @@ OPS = [{'name': 'ringcentral_rcw_n11s_list_subscriptions',
               'enum': None,
               'csv': False,
               'desc': "Comma-separated list of fields to order results prefixed by plus sign '+' (ascending order) or minus sign '-' "
-                      "(descending order). Supported values: 'name', 'mo…"},
+                      '(descending order).'},
              {'py': 'per_page',
               'wire': 'perPage',
               'loc': 'query',
@@ -11281,8 +11241,7 @@ OPS = [{'name': 'ringcentral_rcw_n11s_list_subscriptions',
   'path': '/restapi/v1.0/subscription',
   'cls': 'high_risk',
   'summary': 'Create Subscription. This API allows client applications to register a new subscription so that it can be notified of events '
-             'when they occur on the platform. A subscription relates to a set of events that a client application would like to be '
-             'informed of and the delivery channel…',
+             'when they occur on the platform.',
   'params': [],
   'body': {'kind': 'json',
            'req': True,
@@ -11310,8 +11269,7 @@ OPS = [{'name': 'ringcentral_rcw_n11s_list_subscriptions',
   'path': '/restapi/v1.0/subscription/{subscriptionId}',
   'cls': 'high_risk',
   'summary': 'Update Subscription. Updates the existing subscription. The client application can extend or narrow the list of events for '
-             'which it receives notifications within the current subscription. If event filters are specified, calling this method '
-             'modifies them for the existing subscript…',
+             'which it receives notifications within the current subscription.',
   'params': [{'py': 'subscription_id',
               'wire': 'subscriptionId',
               'loc': 'path',
@@ -11373,7 +11331,7 @@ OPS = [{'name': 'ringcentral_rcw_n11s_list_subscriptions',
               'enum': None,
               'csv': False,
               'desc': 'ISO 3166 alpha2 code of the home country to be used if it is impossible to determine country from the number '
-                      'itself. By default, this parameter is preset to th…'},
+                      'itself.'},
              {'py': 'national_as_priority',
               'wire': 'nationalAsPriority',
               'loc': 'query',
@@ -12245,8 +12203,7 @@ OPS = [{'name': 'ringcentral_rcw_n11s_list_subscriptions',
   'path': '/cx/social-messaging/v1/contents',
   'cls': 'restricted_read',
   'summary': 'List All Contents. List contents by creation date. The default creation order is descending. The account context of this '
-             'request is determined by the RC Account Id associated with the access token provided in the Authorization header. The query '
-             'parameters provided shall be cons…',
+             'request is determined by the RC Account Id associated with the access token provided in the Authorization header.',
   'params': [{'py': 'intervention',
               'wire': 'intervention',
               'loc': 'query',
@@ -12346,8 +12303,7 @@ OPS = [{'name': 'ringcentral_rcw_n11s_list_subscriptions',
   'path': '/cx/social-messaging/v1/contents',
   'cls': 'high_risk',
   'summary': 'Create Content. Creates new content for use in discussions. This request is used to reply to already-posted content or to '
-             'initiate a discussion. If authorized, the authenticated user will be used as the content author. Content will be created and '
-             'pushed asynchronously to the…',
+             'initiate a discussion. If authorized, the authenticated user will be used as the content author.',
   'params': [],
   'body': {'kind': 'json',
            'req': True,
@@ -12376,8 +12332,7 @@ OPS = [{'name': 'ringcentral_rcw_n11s_list_subscriptions',
   'path': '/cx/social-messaging/v1/identities',
   'cls': 'restricted_read',
   'summary': 'List All Identities. List identities by creation date. The default order is descending. The account context of this request '
-             'is determined by the RC Account Id associated with the access token provided in the Authorization header. The query '
-             'parameters provided shall be considered…',
+             'is determined by the RC Account Id associated with the access token provided in the Authorization header.',
   'params': [{'py': 'source_id',
               'wire': 'sourceId',
               'loc': 'query',
@@ -12942,8 +12897,7 @@ OPS = [{'name': 'ringcentral_rcw_n11s_list_subscriptions',
   'path': '/team-messaging/v1/chats',
   'cls': 'restricted_read',
   'summary': 'List Chats. Returns the list of chats where the user is a member and also public teams that can be joined. All records in '
-             'response are sorted by creation time of a chat in ascending order. **Chat types** There are multiple types of chats, '
-             'including: * **Personal** - each…',
+             'response are sorted by creation time of a chat in ascending order.',
   'params': [{'py': 'type',
               'wire': 'type',
               'loc': 'query',
@@ -12979,7 +12933,7 @@ OPS = [{'name': 'ringcentral_rcw_n11s_list_subscriptions',
   'cls': 'restricted_read',
   'summary': "Get Chat. Returns information about a chat by ID. **Note** 'Chat' is a general name for all types of threads including "
              "*Personal* (user's own me-chat), *Direct* (one on one chat), *Group* (chat of 3-15 participants without specific name), "
-             '*Team* (chat of 2 and more par…',
+             '*Team* (chat of 2 and more…',
   'params': [{'py': 'chat_id',
               'wire': 'chatId',
               'loc': 'path',
@@ -13166,7 +13120,7 @@ OPS = [{'name': 'ringcentral_rcw_n11s_list_subscriptions',
   'cls': 'high_risk',
   'summary': 'Create Post. Creates a post in the chat specified in path. Any mention can be added within the `text` attribute of the '
              'request body in .md format - `![:Type](id)`, where `type` is one of (Person, Team, File, Note, Task, Event, Link, Card) and '
-             '`id` is a unique identifier o…',
+             '`id` is a unique identifier…',
   'params': [{'py': 'chat_id',
               'wire': 'chatId',
               'loc': 'path',
@@ -13312,7 +13266,7 @@ OPS = [{'name': 'ringcentral_rcw_n11s_list_subscriptions',
               'enum': None,
               'csv': False,
               'desc': 'The end datetime for resulting records in [ISO 8601](https://en.wikipedia.org/wiki/ISO_8601) format including '
-                      'timezone, e.g. 2019-03-10T18:23:45. The default v…'},
+                      'timezone, e.g. 2019-03-10T18:23:45.'},
              {'py': 'creation_time_from',
               'wire': 'creationTimeFrom',
               'loc': 'query',
@@ -13565,8 +13519,7 @@ OPS = [{'name': 'ringcentral_rcw_n11s_list_subscriptions',
   'path': '/team-messaging/v1/conversations',
   'cls': 'write',
   'summary': 'Create/Open Conversation. Creates a new conversation or opens the existing one. If the conversation already exists, then its '
-             'ID will be returned in response. A conversation is an adhoc discussion between a particular set of users, not featuring any '
-             'specific name or description; it is…',
+             'ID will be returned in response.',
   'params': [],
   'body': {'kind': 'json', 'req': True, 'desc': 'JSON object with fields: members* (* = required)', 'ct': 'application/json'},
   'oid': 'createGlipConversationNew'},
@@ -13576,7 +13529,7 @@ OPS = [{'name': 'ringcentral_rcw_n11s_list_subscriptions',
   'cls': 'restricted_read',
   'summary': 'Get Conversation. Returns information about the specified conversation, including the list of conversation participants. A '
              'conversation is an adhoc discussion between a particular set of users, not featuring any specific name or description; it is '
-             "a chat of 'Group' type. If yo…",
+             "a chat of 'Group' type.",
   'params': [{'py': 'chat_id',
               'wire': 'chatId',
               'loc': 'path',
@@ -13697,7 +13650,7 @@ OPS = [{'name': 'ringcentral_rcw_n11s_list_subscriptions',
   'cls': 'high_risk',
   'summary': 'Create Data Export Task. Creates a task for Glip data export and returns a link at which the exported data will be available '
              'in future once the task is implemented. The exported data can be downloaded by calling Get Data Export Task method with the '
-             'specified task ID. Simultaneously n…',
+             'specified task ID.',
   'params': [],
   'body': {'kind': 'json',
            'req': False,
@@ -13744,7 +13697,7 @@ OPS = [{'name': 'ringcentral_rcw_n11s_list_subscriptions',
   'cls': 'restricted_read',
   'summary': 'List Teams. Returns the list of teams where the user is a member (both archived and active) combined with a list of public '
              'teams that can be joined by the current user. All records in response are sorted by creation time of a chat in ascending '
-             'order. A team is a chat bet…',
+             'order.',
   'params': [{'py': 'record_count',
               'wire': 'recordCount',
               'loc': 'query',
