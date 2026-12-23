@@ -184,6 +184,19 @@ async def test_page_arguments_out_of_range_are_rejected(upstream):
     assert seen[0].url.params["perPage"] == "200"
 
 
+@pytest.mark.parametrize("tool", LISTS)
+async def test_a_later_page_without_per_page_is_rejected_before_any_request(upstream, tool):
+    seen = upstream(lambda r: rows())
+    error = (await call(tool, LISTS[tool] | {"page": 2}))["error"]
+    assert error["code"] == "invalid_argument" and error["retryable"] is False
+    assert "next_page" in error["message"] and "next_per_page" in error["message"]
+    assert seen == []
+    for args in ({}, {"page": 1}, {"per_page": 7}, {"page": 2, "per_page": 7}):
+        assert "error" not in await call(tool, LISTS[tool] | args)
+    sent = [(r.url.params["page"], r.url.params["perPage"]) for r in seen]
+    assert sent == [("1", "25"), ("1", "25"), ("1", "7"), ("2", "7")]
+
+
 # ---- 2: an abnormal reply is never "nothing found" ----------------------------
 
 ABNORMAL = {
@@ -417,6 +430,24 @@ async def test_dates_are_sent_complete_and_a_date_to_covers_its_day(upstream, to
                  {"date_from": "2026-12-23", "date_to": "2026-12-22"}):  # fmt: skip
         assert (await call(tool, args))["error"]["code"] == "invalid_argument"
     assert len(seen) == count
+
+
+@pytest.mark.parametrize("tool", [CALL_LOG, "ringcentral_list_user_call_log"])
+@pytest.mark.parametrize(
+    "args",
+    [
+        {"date_to": "0001-01-01"},
+        {"date_to": "0001-01-01T00:00:00Z"},
+        {"date_to": "0001-01-01T00:00:00+08:00"},
+        {"date_from": "0001-01-01T00:00:00+08:00"},
+        {"date_from": "9999-12-31T23:59:59-08:00"},
+    ],
+)
+async def test_dates_at_the_edge_of_the_calendar_are_invalid_arguments(upstream, tool, args):
+    seen = upstream(lambda r: rows())
+    error = (await call(tool, args))["error"]
+    assert error["code"] == "invalid_argument" and next(iter(args)) in error["message"]
+    assert "Overflow" not in error["message"] and seen == []
 
 
 @pytest.mark.parametrize(

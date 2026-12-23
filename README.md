@@ -202,7 +202,7 @@ Connect your MCP client with:
 
 ### Paging
 
-Lists return `{records, count, total, page, per_page, has_more, next_page, next_per_page}`. The default page is **25** records and the maximum **200** (stricter than every RingCentral limit). While `has_more` is true, call again with **both** `page` = `next_page` and `per_page` = `next_per_page`, and the same filters. A result is capped at 20,000 characters; when a page does not fit, only its first records are returned and `next_page` / `next_per_page` are set so that the next call starts right after the last one. Nothing is skipped or repeated.
+Lists return `{records, count, total, page, per_page, has_more, next_page, next_per_page}`. The default page is **25** records and the maximum **200** (stricter than every RingCentral limit). While `has_more` is true, call again with **both** `page` = `next_page` and `per_page` = `next_per_page`, and the same filters. `page` above 1 without `per_page` is rejected with `invalid_argument`, because the page size may have changed and records would be skipped. A result is capped at 20,000 characters; when a page does not fit, only its first records are returned and `next_page` / `next_per_page` are set so that the next call starts right after the last one. Nothing is skipped or repeated.
 
 ### Call logs
 
@@ -253,6 +253,8 @@ curl -X POST http://localhost:8080/mcp \
 
 ## Known Gaps / Implementation Notes
 
+- The page size never grows again once a page was cut, so a list with very uneven record sizes can take many calls (QA: 122 calls for 250 records in an extreme case).
+- RingCentral's spec does not mark `records` as required for phone numbers and personal contacts. If it leaves the field out when there is no data, these tools report `upstream_error` instead of an empty list; only a live account can confirm this.
 - **⚠️ Not yet tested against a live RingCentral account.** All 13 tools have been checked structurally only (MCP handshake, tools-list, schema validity, `/health`, gateway 401 credential-gating). Per the parent ClickUp task, this is currently blocked at the business/procurement level — MSPbots has never purchased a RingCentral service (no paid user seat), and a JWT credential can only be bound to a real service user account, so no test credentials are available yet.
 - The access-token path (PRD-22877) is covered by unit tests with a mocked RingCentral API only; it needs the gateway's RingCentral OAuth module and a RingCentral developer sandbox account for an end-to-end check.
 - Endpoints verified directly against RingCentral's official OpenAPI spec — not guessed.

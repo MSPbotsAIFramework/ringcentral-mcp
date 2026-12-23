@@ -288,6 +288,14 @@ class RingCentralClient:
         self, path: str, params: dict | None, page: int | None, per_page: int | None
     ) -> Page:
         """One page of a list endpoint: ``{records, paging, navigation}``."""
+        if page is not None and page > 1 and per_page is None:
+            # The size may have changed since page 1 (a page cut to size), and a page number
+            # means another position with another size: guessing would skip records silently.
+            raise ValueError(
+                f"page={page} also needs per_page: pass both next_page as page and next_per_page "
+                "as per_page, exactly as the previous result returned them. If there is no "
+                "previous result, start without page."
+            )
         query = dict(params or {})
         query["page"] = page or 1
         query["perPage"] = min(per_page or DEFAULT_PER_PAGE, MAX_PER_PAGE)

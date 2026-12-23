@@ -33,7 +33,11 @@ NO_TOKEN = error_envelope(
 
 PageNumber = Annotated[
     int | None,
-    Field(ge=1, description="Page number (1-based); pass next_page from the previous result."),
+    Field(
+        ge=1,
+        description="Page number (1-based); pass next_page from the previous result. Above 1, "
+        "per_page is required too.",
+    ),
 ]
 # SOP §2.5: default <=50, hard cap <=200. RingCentral's own maximums are higher everywhere. The
 # default is 25 because about 25 call records fill one size-capped result.
@@ -42,7 +46,7 @@ PerPage = Annotated[
     Field(
         ge=1,
         description=f"Results per page (default {DEFAULT_PER_PAGE}, max {MAX_PER_PAGE}); with "
-        "next_page also pass next_per_page.",
+        "page above 1 pass next_per_page from the previous result.",
     ),
 ]
 ExtensionId = Annotated[
@@ -115,7 +119,10 @@ def _moment(value: str | None, field: str, *, end: bool) -> datetime | None:
         raise ValueError(
             f'{field} must be an ISO 8601 date or timestamp, e.g. "2026-06-01T00:00:00Z".'
         ) from e
-    return parsed.replace(tzinfo=UTC) if parsed.tzinfo is None else parsed.astimezone(UTC)
+    try:
+        return parsed.replace(tzinfo=UTC) if parsed.tzinfo is None else parsed.astimezone(UTC)
+    except OverflowError as e:
+        raise ValueError(f"{field} is outside the supported range of dates.") from e
 
 
 def _iso(moment: datetime) -> str:
@@ -132,7 +139,10 @@ def date_range(date_from: str | None, date_to: str | None) -> tuple[str, str, st
     start = _moment(date_from, "date_from", end=False)
     note = None
     if start is None:
-        start = end - timedelta(hours=24)
+        try:
+            start = end - timedelta(hours=24)
+        except OverflowError as e:
+            raise ValueError("date_to is outside the supported range of dates.") from e
         note = (
             "No date_from was given, so this covers only the 24 hours in date_range. "
             "Set date_from to see older calls."
